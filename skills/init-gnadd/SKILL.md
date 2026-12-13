@@ -3,7 +3,7 @@ name: init-gnadd
 description: >-
   Bootstrap a project onto GNADD using the bundled gnadd script and gh: turn on
   the server-side rails (squash-only merges, PR-required main), write the
-  agent-agnostic conventions file (AGENTS.md) that points agents at GNADD and
+  conventions file (CLAUDE.md or AGENTS.md) that points agents at GNADD and
   carries the preview launch line, land init's own files on main through a
   PR, and report what was set up and what is still the user's to do. Safe to
   rerun. Use when the user wants to set up a
@@ -123,19 +123,24 @@ bash "<skill-dir>/gnadd.sh" conventions --preview "<confirmed command or URL>" -
 Omit `--preview` when the user has no preview yet; the script writes a
 placeholder they can fill in later. `--setup none` writes no setup line and
 removes one already there, because `start` runs whatever the line says.
-The script creates `AGENTS.md` if absent,
-appends a marked GNADD block to an existing one without touching its other
-content, and on rerun changes only a preview or setup line that differs. Report the
-result from its output: `conventions=created`, `updated`, or `unchanged`.
+The block goes in the conventions file, `CLAUDE.md` or `AGENTS.md`. With no
+`--file`, the script picks the file that already holds the block, else
+`CLAUDE.md` when the repo has a `CLAUDE.md` and no `AGENTS.md`, else
+`AGENTS.md`. Claude Code skips `AGENTS.md` whenever a `CLAUDE.md` exists
+unless `CLAUDE.md` imports it, so a Claude-only project keeps one file. Pass
+`--file CLAUDE.md` or `--file AGENTS.md` when the user wants the other one.
+The script creates the file if absent, appends a marked GNADD block to an
+existing one without touching its other content, and on rerun changes only a
+preview or setup line that differs. Report the result from its output:
+`conventions=created`, `updated`, or `unchanged`, and the file from `file=`.
 `state=NO_REPO` means this folder is not inside a git repository: stop and
-say so.
-
-If the project's agent reads a differently named file (`CLAUDE.md`), tell the
-user to import `AGENTS.md` from it rather than duplicating the block.
+say so. `state=CONV_FILE_CONFLICT` means `--file` named one file while the
+block is already in the other: nothing was written. Tell the user, and rerun
+without `--file`, or let them move the block by hand first.
 
 ## 5. Land Init's Own Files
 
-Init's files (`AGENTS.md`, and the CI workflow when `--ci` ran) are written
+Init's files (the conventions file, and the CI workflow when `--ci` ran) are written
 to the working tree, not committed. Left there they block every quickfix
 (`.github/` is a protected path and the leftover makes the tree dirty), so
 the script lands them itself, through the rails, with no issue: a

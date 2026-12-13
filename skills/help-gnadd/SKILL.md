@@ -44,7 +44,7 @@ skills.
   folder. Git lets only one folder hold a branch, so the script names the
   folder that holds one, and after a merge a folder that cannot hold `main`
   parks on `origin/main` (`parked=true`), ready for the next issue. A
-  `Worktree setup:` line in `AGENTS.md` makes a fresh folder runnable, and
+  `Worktree setup:` line in the conventions file (`CLAUDE.md` or `AGENTS.md`) makes a fresh folder runnable, and
   `start` runs it once per folder. `start-issue-gnadd` and
   `resolve-issue-gnadd` drive folders, and `prime-gnadd` lists every
   folder's work.
@@ -61,7 +61,7 @@ skills.
   the user opens or closes one. `vision-gnadd` offers the first,
   `new-issue-gnadd` attaches issues to it, and `resolve-issue-gnadd`
   notices when it empties.
-- `init-gnadd` writes its own files (`AGENTS.md`, the CI workflow) and
+- `init-gnadd` writes its own files (the conventions file, `CLAUDE.md` or `AGENTS.md`, and the CI workflow) and
   lands them on `main` through a PR with `init land`, so nothing is left
   uncommitted to block a quickfix.
 - Two receipts are always available: `gnadd.sh trace show` prints every
@@ -104,7 +104,7 @@ not exist.
   describes.
 - Ask a person a question, or act on an answer: `/start-issue-gnadd` (its
   Questions part). Open questions show in `/prime-gnadd`.
-- Set up a repo (server-side rails, the `AGENTS.md` conventions file, and
+- Set up a repo (server-side rails, the conventions file (`CLAUDE.md` or `AGENTS.md`), and
   landing init's own files): use `/init-gnadd`.
 - If a git operation seems needed and no skill covers it, ask for a
   skill-shaped path before improvising raw git commands.
