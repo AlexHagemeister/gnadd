@@ -2946,6 +2946,99 @@ run conventions
 expect_not_contains "setup="
 fi
 
+# The block may live in CLAUDE.md instead. Every later read finds it by its
+# start marker, and a first write picks CLAUDE.md only when it is the repo's
+# one instructions file.
+if t conventions_defaults_to_claude_md_when_alone; then setup_repo
+printf '# Claude rules\n\nkeep me\n' > CLAUDE.md
+run conventions --preview "npm run dev"
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_contains "file=CLAUDE.md"
+expect_contains "appended to the existing CLAUDE.md"
+expect_contains "uncommitted=CLAUDE.md"
+[ -e AGENTS.md ] && fail "AGENTS.md created beside a lone CLAUDE.md" || ok
+OUT="$(cat CLAUDE.md)"
+expect_contains "keep me"
+expect_contains "Preview launch: npm run dev"
+case "$OUT" in "# Claude rules"*) ok ;; *) fail "existing CLAUDE.md content not preserved at top" ;; esac
+run conventions --setup "make setup"
+expect_contains "conventions=updated"
+expect_contains "file=CLAUDE.md"
+expect_contains "setup=make setup"
+grep -q '^Worktree setup: make setup$' CLAUDE.md && ok || fail "setup line not written to CLAUDE.md"
+run conventions
+expect_contains "conventions=unchanged"
+expect_contains "file=CLAUDE.md"
+expect_contains "preview=npm run dev"
+[ -e AGENTS.md ] && fail "a rerun created AGENTS.md" || ok
+fi
+
+if t conventions_defaults_to_agents_md_otherwise; then setup_repo
+run conventions
+expect_contains "file=AGENTS.md"
+[ -e CLAUDE.md ] && fail "CLAUDE.md created in a repo with neither file" || ok
+setup_repo
+printf 'claude rules\n' > CLAUDE.md
+printf 'agent rules\n' > AGENTS.md
+run conventions
+expect_contains "file=AGENTS.md"
+[ "$(cat CLAUDE.md)" = "claude rules" ] && ok || fail "CLAUDE.md touched when AGENTS.md exists"
+grep -qxF '<!-- gnadd:conventions -->' AGENTS.md && ok || fail "block not in AGENTS.md"
+fi
+
+if t conventions_file_flag_names_the_file; then setup_repo
+run conventions --file CLAUDE.md --preview "npm run dev"
+expect_status 0 "$ST"
+expect_contains "conventions=created"
+expect_contains "file=CLAUDE.md"
+[ -e AGENTS.md ] && fail "--file CLAUDE.md created AGENTS.md" || ok
+setup_repo
+printf 'claude rules\n' > CLAUDE.md
+run conventions --file AGENTS.md
+expect_contains "conventions=created"
+expect_contains "file=AGENTS.md"
+[ "$(cat CLAUDE.md)" = "claude rules" ] && ok || fail "--file AGENTS.md touched CLAUDE.md"
+run conventions --file README.md
+expect_status 1 "$ST"
+run conventions --file
+expect_status 1 "$ST"
+fi
+
+if t conventions_file_flag_refuses_a_second_block; then setup_repo
+run conventions --preview "npm run dev"
+run conventions --file CLAUDE.md
+expect_status 2 "$ST"
+expect_contains "state=CONV_FILE_CONFLICT"
+[ -e CLAUDE.md ] && fail "a second block was written" || ok
+run conventions --file AGENTS.md --preview "make run"
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+fi
+
+if t wt_setup_reads_a_claude_md_block; then setup_repo
+run conventions --file CLAUDE.md --setup "echo claude >> $SANDBOX/setup.log"
+git_q add CLAUDE.md && git_q commit -m "claude block" && git_q push origin main
+add_wt wt1
+cd "$WT"
+run start 53 claude
+expect_status 0 "$ST"
+expect_contains "setup=ran"
+[ "$(cat "$SANDBOX/setup.log" 2>/dev/null)" = "claude" ] && ok || fail "setup line not read from the CLAUDE.md block"
+fi
+
+if t init_land_ships_a_claude_md_block; then setup_repo
+export GH_STUB_PR_NUMBER=4
+printf '# Claude rules\n' > CLAUDE.md
+git_q add CLAUDE.md && git_q commit -m "claude rules" && git_q push origin main
+run conventions --preview "npm run dev"
+expect_contains "uncommitted=CLAUDE.md"
+run init land
+expect_status 0 "$ST"
+expect_contains "files=CLAUDE.md"
+git diff --quiet HEAD -- CLAUDE.md && ok || fail "CLAUDE.md not committed"
+fi
+
 if t skill_copies_in_sync; then CURRENT=skill_copies_in_sync
 for skill in prime-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd yolo-gnadd init-gnadd; do
   if [ ! -f "$ROOT/skills/$skill/gnadd.sh" ]; then

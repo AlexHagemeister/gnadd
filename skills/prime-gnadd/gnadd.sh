@@ -386,7 +386,7 @@ cmd_start() {
 
 # A fresh linked worktree holds only what git tracks, so the app usually
 # cannot run there. A project names the fix once, as a `Worktree setup:` line
-# in its conventions file (AGENTS.md), and start runs it the first time an
+# in its conventions file (CLAUDE.md or AGENTS.md), and start runs it the first time an
 # issue starts in a linked worktree. The line is read from the branch just
 # checked out. A marker in the worktree's own git dir (never the tree) records
 # success, so a folder is set up once. A failure writes no marker, so the next
@@ -425,7 +425,7 @@ setup_line_value() { # setup_line_value <file>
 
 setup_command() { # the command start would run: the line's value, empty for no line or none
   local f v inner
-  f="$(git rev-parse --show-toplevel)/$CONV_FILE"
+  f="$(git rev-parse --show-toplevel)/$(conv_file_read)"
   [ -f "$f" ] || return 0
   v="$(setup_line_value "$f")"
   # Markdown habit: a value that is exactly one backtick-wrapped span is the
@@ -1333,11 +1333,11 @@ YAML
 # one of them ends by reporting which are not yet committed, so the report
 # has a slot for the leftover instead of leaving it for the next quickfix
 # to trip over.
-INIT_PATHS="AGENTS.md .github/workflows/gnadd-ci.yml"
+init_paths() { printf '%s .github/workflows/gnadd-ci.yml' "$(conv_file_read)"; }
 
 init_uncommitted() { # init's paths that are untracked or modified, one per line
   local p
-  for p in $INIT_PATHS; do
+  for p in $(init_paths); do
     [ -e "$p" ] || continue
     if ! git ls-files --error-unmatch "$p" >/dev/null 2>&1 || ! git diff --quiet HEAD -- "$p" 2>/dev/null; then
       printf '%s\n' "$p"
@@ -2047,7 +2047,7 @@ JSON
 
 # ---------------------------------------------------------------- conventions
 #
-# The conventions file (AGENTS.md, agent-agnostic) is the one file an agent
+# The conventions file (CLAUDE.md or AGENTS.md) is the one file an agent
 # loads at session start. It points at GNADD and carries the single project
 # fact the round loop needs: the preview launch line. It holds no task state
 # and nothing an agent must keep updated. Writes are idempotent: rerunning
@@ -2055,11 +2055,31 @@ JSON
 # outside the marked block. The optional worktree setup line is written only
 # when given, never as a placeholder, because start runs it.
 
-CONV_FILE="AGENTS.md"
+# The file is the one whose own line is the start marker, so every later
+# read follows the block wherever conventions wrote it. With no block yet,
+# reads use AGENTS.md (what start always read), and a first write picks
+# CLAUDE.md only when the repo has a CLAUDE.md and no AGENTS.md: Claude Code
+# skips AGENTS.md whenever a CLAUDE.md exists unless CLAUDE.md imports it.
+CONV_FILES="AGENTS.md CLAUDE.md" # also the order when both carry a block
 CONV_START="<!-- gnadd:conventions -->"
 CONV_END="<!-- /gnadd:conventions -->"
 CONV_PLACEHOLDER="(none yet: put the command or URL that starts a dev preview here)"
 CONV_SETUP_KEY="Worktree setup:"
+
+conv_file_found() { # the file carrying the block; fails when none does
+  local top f; top="$(git rev-parse --show-toplevel)"
+  for f in $CONV_FILES; do
+    grep -qxF -e "$CONV_START" "$top/$f" 2>/dev/null && { printf '%s' "$f"; return 0; }
+  done
+  return 1
+}
+
+conv_file_read() { conv_file_found || printf 'AGENTS.md'; }
+
+conv_file_default() { # where a first write goes when no file is named
+  local top; top="$(git rev-parse --show-toplevel)"
+  if [ -f "$top/CLAUDE.md" ] && [ ! -f "$top/AGENTS.md" ]; then printf 'CLAUDE.md'; else printf 'AGENTS.md'; fi
+}
 
 conventions_block() { # conventions_block <preview> [setup]
   cat <<BLOCK
@@ -2079,17 +2099,26 @@ BLOCK
 }
 
 cmd_conventions() {
-  local preview="" setup="" current=""
+  local preview="" setup="" current="" name=""
+  local usage="usage: gnadd conventions [--file CLAUDE.md|AGENTS.md] [--preview <command or URL>] [--setup <command> | none]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --preview) preview="${2:-}"; shift ;;
       --setup) setup="${2:-}"; shift ;;
-      *) usage_die "usage: gnadd conventions [--preview <command or URL>] [--setup <command> | none]" ;;
+      --file)
+        name="${2:-}"; shift
+        case "$name" in CLAUDE.md|AGENTS.md) ;; *) usage_die "$usage" ;; esac ;;
+      *) usage_die "$usage" ;;
     esac
     shift
   done
   git rev-parse --show-toplevel >/dev/null 2>&1 || die_state NO_REPO "not inside a git repository"
-  local f; f="$(git rev-parse --show-toplevel)/$CONV_FILE"
+  local found=""; found="$(conv_file_found)" || true
+  if [ -n "$name" ] && [ -n "$found" ] && [ "$name" != "$found" ]; then
+    die_state CONV_FILE_CONFLICT "the GNADD block is already in $found; move it to $name by hand (or rerun without --file) so the repo keeps one block"
+  fi
+  [ -n "$name" ] || name="${found:-$(conv_file_default)}"
+  local f; f="$(git rev-parse --show-toplevel)/$name"
   # "none" (any letter case) means no setup line: it is never written, and it
   # removes every line start could run.
   local remove_setup=0
@@ -2145,16 +2174,16 @@ cmd_conventions() {
 "; }
     fi
     if [ "$line_edit" = 1 ]; then
-      msgs="note: GNADD block appended to the existing $CONV_FILE; outside it, only the worktree setup line was touched
+      msgs="note: GNADD block appended to the existing $name; outside it, only the worktree setup line was touched
 $msgs"
     elif [ "$appended" = 1 ]; then
-      msgs="note: GNADD block appended to the existing $CONV_FILE; nothing else in it was touched
+      msgs="note: GNADD block appended to the existing $name; nothing else in it was touched
 $msgs"
     fi
     if [ "$changed" = 1 ]; then say "conventions=updated"; else say "conventions=unchanged"; fi
     [ -z "$msgs" ] || printf '%s' "$msgs"
   fi
-  say "file=$CONV_FILE"
+  say "file=$name"
   say "preview=$(sed -n 's/^Preview launch: //p' "$f" | head -1)"
   current="$(setup_command)"
   [ -z "$current" ] || say "setup=$current"
@@ -2280,9 +2309,11 @@ gnadd: deterministic mechanics for the GNADD workflow
   doctor [--rescue-main <name>]   diagnose bad states; lossless main rescue
   test                            detect and run the project's test command
   init [--strict] [--ci]          server-side rails: squash-only + main ruleset
-  init land                       commit, push, and PR init's own files (AGENTS.md, CI workflow)
-  conventions [--preview <cmd>] [--setup <cmd>|none]
-                                  write or update the GNADD block in AGENTS.md (idempotent)
+  init land                       commit, push, and PR init's own files (conventions file, CI workflow)
+  conventions [--file CLAUDE.md|AGENTS.md] [--preview <cmd>] [--setup <cmd>|none]
+                                  write or update the GNADD block (idempotent); the file
+                                  defaults to the one holding the block, else CLAUDE.md
+                                  when the repo has only a CLAUDE.md, else AGENTS.md
   trace [show|reset|note <text>]  per-invocation receipt log (.git/gnadd-trace.log);
                                   note records a step taken outside the script
   version                         release baseline + distribution channel

@@ -71,7 +71,7 @@ Extract the operational taxonomy:
 | Tracking files | `tasks.md`, `TODO.md`, progress/session-state files, maintained plans, status checklists | Violation |
 | Expired phase artifacts | `requirements.md`, standalone PRD/spec/plan not distilled into `VISION.md` + issues | Warning |
 | Misplaced decisions | `decisions.md`, ADR folders used as live tracking | Warning |
-| Describe-only (OK) | `VISION.md` (Core, Possibility space, Open tensions, no status or order), README run instructions plus a pointer to `VISION.md`, `AGENTS.md`, agent rules, archived/dated requirements | OK |
+| Describe-only (OK) | `VISION.md` (Core, Possibility space, Open tensions, no status or order), README run instructions plus a pointer to `VISION.md`, the conventions file (`CLAUDE.md` or `AGENTS.md`), agent rules, archived/dated requirements | OK |
 | README carrying intent | A README that restates vision, invariants, or done-criteria instead of pointing at `VISION.md` (the guide's Part 1: the README is run instructions and a pointer) | Warning |
 | Missing describe content | No `VISION.md` on a GNADD-shaped project (a README "What done looks like" section is the pre-VISION.md shape and reads as a Warning to migrate) | Warning |
 
@@ -232,7 +232,7 @@ commits).
 **Warning** — Likely misalignment needing human judgment (expired
 `requirements.md`, fat PRD, orphaned branch, missing `VISION.md`).
 
-**OK** — Describe-only content correctly structured (vision docs, `AGENTS.md`,
+**OK** — Describe-only content correctly structured (vision docs, the conventions file (`CLAUDE.md` or `AGENTS.md`),
 archived phase artifacts clearly marked).
 
 **Info** — Informational, not necessarily a problem (skills install unverified,

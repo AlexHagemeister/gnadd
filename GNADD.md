@@ -21,7 +21,7 @@ skill wins** and this doc should be corrected.
 | **Skills** | `skills/<name>/SKILL.md` in this repo | Judgment and conversation: the gates, questions, and interpretation around the script | The agent, with the maintainer |
 | **Skills (installed)** | Agent skills dir via `npx skills add`, or the Claude Code plugin cache via `claude plugin install` | Runtime copy your agent loads (script travels inside each skill) | Install once, then refresh per install path. GitHub installs: `npx skills update` in the matching scope. Local-checkout installs: `scripts/sync.sh`. Plugin installs: `claude plugin marketplace update gnadd`, then `claude plugin update gnadd@gnadd` (see help-gnadd's Install & Update) |
 | **This doc** | `GNADD.md` in this repo | The model, the rationale, and how to drive it | The agent, with the maintainer |
-| **Conventions file** | `AGENTS.md` in the project, written by `/init-gnadd` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/init-gnadd` (once per repo, safe to rerun) |
+| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/init-gnadd` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/init-gnadd` (once per repo, safe to rerun) |
 
 **Distribution channel:** `main` is the channel for both install paths. The
 skills CLI installs from the default branch and cannot pin tags, and the
@@ -203,7 +203,7 @@ lives where all decision history lives: in merged PRs and closed issues.
    requires a PR and blocks force pushes and deletion. After this, the worst
    case for most mistakes is an error message, not lost work. (Default keeps an
    admin bypass as a solo escape hatch; `--strict` removes it.) The conventions
-   file (`AGENTS.md`) tells every agent the repo runs GNADD, to start with
+   file (`CLAUDE.md` or `AGENTS.md`) tells every agent the repo runs GNADD, to start with
    prime, and how to launch a preview (`Preview launch: <command or URL>`, the
    one fact the round loop needs). It is a pointer, never task state, and the
    skill is safe to rerun. It can also carry how to make a fresh worktree
@@ -450,9 +450,9 @@ linked folders exist, `state` also prints `worktrees=N` and one
 `in_flight=<branch> folder=<path>` line per issue or quickfix branch, so
 `/prime-gnadd` in any folder lists every folder's work.
 
-**The `Worktree setup:` line.** A `Worktree setup: <command>` line in
-`AGENTS.md` (`/init-gnadd` offers to write it) says how to make a fresh
-folder runnable. `start` runs it once, the first time an issue starts in a
+**The `Worktree setup:` line.** A `Worktree setup: <command>` line in the
+conventions file (`CLAUDE.md` or `AGENTS.md`) says how to make a fresh
+folder runnable, and `/init-gnadd` offers to write it. `start` runs it once, the first time an issue starts in a
 fresh linked folder, and prints `setup=ran`. A failure halts with
 `state=SETUP_FAILED` before any code is written, and the next `start` in
 that folder retries it. `quickfix start` does not run it. With no line,

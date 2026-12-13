@@ -18,6 +18,15 @@ change skill names, script subcommands, or workflow behavior.
   issues that are unblocked and free, or names the blocker or assignee.
   new-issue suggests likely blockers, blocked issues, and a parent from the
   open issues, and records the confirmed ones as native links (#139).
+- The GNADD conventions block can live in `CLAUDE.md` instead of
+  `AGENTS.md`, so a Claude-only project keeps one instructions file (#143).
+  `gnadd conventions --file CLAUDE.md|AGENTS.md` names the file. With no
+  flag it uses the file that already holds the block, else `CLAUDE.md` when
+  the repo has a `CLAUDE.md` and no `AGENTS.md`, else `AGENTS.md`. `start`'s
+  worktree setup, the conventions rerun, and `init land` find the block in
+  whichever file carries it. Naming the other file halts with
+  `state=CONV_FILE_CONFLICT` and writes no second block. Repos with the block
+  in `AGENTS.md` are unchanged.
 
 ### Fixed
 
