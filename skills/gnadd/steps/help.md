@@ -25,7 +25,7 @@ a plain question, just answer it. Run no git commands except `doctor`.
 For the reasons, or anything not covered here, read the full guide at this
 pinned URL (moved only by `scripts/release.sh`):
 
-https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.6.0/GNADD.md
+https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.7.0/GNADD.md
 
 ## Repair a bad git state
 
