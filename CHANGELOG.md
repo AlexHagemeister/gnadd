@@ -7,6 +7,8 @@ change skill names, script subcommands, or workflow behavior.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 GNADD is now one skill, `gnadd`, with a file per step (#146). The old command
 names are gone, and an ordinary update does not switch you over, so follow the
 steps below.
@@ -364,7 +366,8 @@ no published tags; this entry summarizes the project as first released.
   `help-gnadd`; `gnadd-audit` became `audit-gnadd`).
 - Author-local sync installs to both Cursor and Claude Code by default.
 
-[Unreleased]: https://github.com/AlexHagemeister/gnadd/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/AlexHagemeister/gnadd/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.3.0...v0.4.0
