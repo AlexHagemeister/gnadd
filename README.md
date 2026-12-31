@@ -77,7 +77,19 @@ Two other common models, for contrast:
 
 **Starting a project.** Create the repo on GitHub, then ask `/gnadd setup` to turn on the workflow. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells the agent the repo runs GNADD and how to launch a preview of the app. Then ask it to write the vision (`/gnadd setup` covers that too): talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
 
-**Picking up work after that.** Run `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
+**Opening a session.** If you turned on the session panel in setup, Claude Code shows where things stand before you type anything, and the agent gets the same facts:
+
+```text
+tickr · issue-14/export-laps-csv · 2 uncommitted files
+Working on   #14 Export button saves the laps as a CSV file
+Last round   2: Export greys out when there are no laps
+You said     nothing on round 2 yet
+Waiting      PR #16 ready to merge
+```
+
+So you can say "keep going" or "what's next?" right away. The panel only reads, and it says so when GitHub does not answer in time. `/gnadd setup` turns it on or off, for everyone in the repo or only on your machine.
+
+**Picking up work after that.** For the full report, run `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
 
 1. `/gnadd start <N>` branches off `main`, loads the issue as the working spec, and proposes a plan. You say go.
 2. The work runs in rounds. The agent builds a slice, checkpoints it with `/gnadd checkpoint`, and hands you a running preview to try. You try it and say what you think. That drives the next slice. Each checkpoint posts a comment on the issue with what changed and your feedback, so a branch that spans sessions picks up where it left off.
@@ -123,7 +135,7 @@ Two pieces sit alongside the cycle:
 | Step | Invocation | Does |
 |---|---|---|
 | `help` | `/gnadd help`, or automatically when a question is workflow-shaped | Answers questions about GNADD, repairs a bad git state, and updates the skill |
-| `setup` | `/gnadd setup` | Once per repo: turns on the server-side rails and writes the conventions block. Also writes or revises `VISION.md` through an interview, and reviews an existing repo against the workflow |
+| `setup` | `/gnadd setup` | Once per repo: turns on the server-side rails and writes the conventions block. Turns the session panel on or off. Also writes or revises `VISION.md` through an interview, and reviews an existing repo against the workflow |
 | `prime` | `/gnadd prime` | Before picking up or planning work: fetches from GitHub and reports project shape, branch state, phase, open issues, PRs, and warnings |
 | `new-issue` | `/gnadd new-issue` | Interviews you into a behavioral issue with acceptance criteria, attached to the open phase and linked to the related issues you confirm |
 | `start` | `/gnadd start <N>` | Branches off `main`, loads the spec, proposes a plan, then runs the build, try, feedback rounds |

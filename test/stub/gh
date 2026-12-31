@@ -39,6 +39,9 @@
 #   GH_STUB_ITEM_READ_FAIL set = reading an item's state and assignees fails (404)
 #   GH_STUB_QREAD_FAIL    set = reading an item's question rows fails (404)
 #   GH_STUB_ISSUE_CLOSE_FAIL set = `issue close` fails
+#   GH_STUB_PANEL_JSON    file answering the panel's GraphQL query; gnadd's own
+#                         filter runs on it with the real jq (unset = the query fails)
+#   GH_STUB_PANEL_SLEEP   seconds the query takes
 
 set -u
 
@@ -134,6 +137,11 @@ case "$1" in
         exit 0 ;;
       *"-X DELETE"*/assignees*) [ -n "${GH_STUB_UNASSIGN_FAIL:-}" ] && exit 1; exit 0 ;;
     esac
+    if [ "$2" = graphql ]; then
+      [ -z "${GH_STUB_PANEL_SLEEP:-}" ] || sleep "$GH_STUB_PANEL_SLEEP"
+      [ -n "${GH_STUB_PANEL_JSON:-}" ] || exit 1
+      jq -r "$jq_expr" "$GH_STUB_PANEL_JSON"; exit
+    fi
     case "$jq_expr" in
       *'(.state)'*)
         [ -n "${GH_STUB_ITEM_READ_FAIL:-}" ] && not_found

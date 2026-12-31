@@ -34,7 +34,7 @@ never carry one out from this page or from memory.
 | Commit or save progress | `checkpoint` | [steps/checkpoint.md](steps/checkpoint.md) |
 | Finish an issue: verify, open the PR, merge, clean up | `ship` | [steps/ship.md](steps/ship.md) |
 | Land one trivial change with no issue | `quickfix` | [steps/quickfix.md](steps/quickfix.md) |
-| Set up a repo, write `VISION.md`, or check a repo | `setup` | [steps/setup.md](steps/setup.md) |
+| Set up a repo, write `VISION.md`, check a repo, or turn the session panel on or off | `setup` | [steps/setup.md](steps/setup.md) |
 | Understand GNADD, update it, or repair a bad git state | `help` | [steps/help.md](steps/help.md) |
 
 - **If the user asked for the step, in any words, go ahead.** Do not ask
