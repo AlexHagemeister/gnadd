@@ -6,9 +6,9 @@
 
 Git-Native Agent-Driven Development. A way to build software with a coding agent where GitHub is the only place project state lives. The loop is [GitHub Flow](https://docs.github.com/en/get-started/using-github/github-flow). Issues say what to build. Branches are where work happens. Pull requests record what shipped. There are no task files, no progress notes, and no plan documents for the agent to keep current, all steered by your `VISION.md`.
 
-GNADD ships as a set of [Agent Skills](https://agentskills.io): instruction files an agent loads when you invoke them. The skills carry the conversation. A tested shell script bundled inside them carries every git operation, so the agent never improvises a `reset` or a `force` push. GitHub's own rules (squash-only merges, a protected `main`) hold the rest.
+GNADD ships as one [Agent Skill](https://agentskills.io), `gnadd`: a short overview plus one instruction file per step, which the agent opens when you ask for that step. The files carry the conversation. A tested shell script bundled with them carries every git operation, so the agent never improvises a `reset` or a `force` push. GitHub's own rules (squash-only merges, a protected `main`) hold the rest.
 
-It works with any agent the [skills CLI](https://github.com/vercel-labs/skills) supports, including Cursor, Claude Code, and Codex.
+It is built and tested for [Claude Code](https://claude.com/claude-code). The files are plain Markdown and shell, so another agent may be able to use them, but none is tested.
 
 **Full guide:** [GNADD.md](GNADD.md). This README is the front door. The guide holds the model, the rules, and the reasoning behind each decision.
 
@@ -75,9 +75,9 @@ Two other common models, for contrast:
 
 ## What a session looks like
 
-**Starting a project.** Create the repo on GitHub, then run `/gnadd setup`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells any agent the repo runs GNADD and how to launch a preview of the app. Then run `/gnadd setup`: talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
+**Starting a project.** Create the repo on GitHub, then run `/gnadd setup`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells the agent the repo runs GNADD and how to launch a preview of the app. Then ask it to write the vision (`/gnadd setup` covers that too): talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
 
-**Every session after that.** Start with `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
+**Picking up work after that.** Run `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
 
 1. `/gnadd start <N>` branches off `main`, loads the issue as the working spec, and proposes a plan. You say go.
 2. The work runs in rounds. The agent builds a slice, checkpoints it with `/gnadd checkpoint`, and hands you a running preview to try. You try it and say what you think. That drives the next slice. Each checkpoint posts a comment on the issue with what changed and your feedback, so a branch that spans sessions picks up where it left off.
@@ -122,7 +122,7 @@ Two pieces sit alongside the cycle:
 
 | Step | Invocation | Does |
 |---|---|---|
-| `help` | `/gnadd help`, or automatically when a question is workflow-shaped | Orients the agent on the GNADD model, the file rule, and which skill handles what |
+| `help` | `/gnadd help`, or automatically when a question is workflow-shaped | Answers questions about GNADD, repairs a bad git state, and updates the skill |
 | `setup` | `/gnadd setup` | Once per repo: turns on the server-side rails and writes the conventions block. Also writes or revises `VISION.md` through an interview, and reviews an existing repo against the workflow |
 | `prime` | `/gnadd prime` | Before picking up or planning work: fetches from GitHub and reports project shape, branch state, phase, open issues, PRs, and warnings |
 | `new-issue` | `/gnadd new-issue` | Interviews you into a behavioral issue with acceptance criteria, attached to the open phase and linked to the related issues you confirm |
@@ -132,14 +132,14 @@ Two pieces sit alongside the cycle:
 | `quickfix` | `/gnadd quickfix` | One trivial change through a CI-gated PR, no issue. Refuses large or mechanics-touching diffs |
 | `yolo-gnadd` | `/yolo-gnadd <N or description>` | Runs one decided issue or quickfix through the full loop autonomously, with a review pass and a trace-backed report |
 
-Every skill except `yolo-gnadd` can also be picked up by the agent when what you ask matches it, and most of them ask before acting when they are. `yolo-gnadd` runs only when you invoke it by name.
+Everything but `yolo-gnadd` lives in the one `gnadd` skill. Name a step or say what you want in your own words, and the agent opens it and starts. If a step is the agent's own idea, it asks you first. `yolo-gnadd` is a separate skill that runs only when you type it.
 
 ## Quickstart
 
-Requires the [GitHub CLI](https://cli.github.com/) (`gh`) logged in and an agent with shell access. There are three ways to install, and they ship the same skill files. Pick one.
+Requires the [GitHub CLI](https://cli.github.com/) (`gh`) logged in and Claude Code. There are three ways to install, and they ship the same skill files. Pick one. If you already have GNADD v0.6.0 or earlier, follow [Upgrading from the separate skills](CHANGELOG.md#upgrading-from-the-separate-skills) instead: an ordinary update does not bring in the new skill.
 
-1. **Skills CLI**: any agent the [skills CLI](https://github.com/vercel-labs/skills) supports (Cursor, Claude Code, Codex, and more). Needs [Node.js](https://nodejs.org/) for `npx`.
-2. **Claude Code plugin**: Claude Code only, through its plugin manager. Skills come namespaced (`/gnadd:gnadd prime`).
+1. **Skills CLI**: through the [skills CLI](https://github.com/vercel-labs/skills). Needs [Node.js](https://nodejs.org/) for `npx`.
+2. **Claude Code plugin**: through Claude Code's plugin manager. Skills come namespaced (`/gnadd:gnadd prime`).
 3. **Fork and customize**: your own copy of GNADD on GitHub, adjusted to taste, installed by either of the two routes above with your username in place of mine.
 
 ### For humans
@@ -155,22 +155,20 @@ To do it by hand instead, run the commands under the route you want below, then 
 ### For agents
 
 1. Confirm `gh auth status` shows a logged-in account. If not, stop and ask the user to run `gh auth login`.
-2. Ask the user one question: which install route, skills CLI, Claude Code plugin, or fork and customize. Do not pick for them. For the skills CLI route, also ask which agent they use if you cannot tell from the environment. For the fork route, ask for their GitHub username.
+2. Ask the user one question: which install route, skills CLI, Claude Code plugin, or fork and customize. Do not pick for them. For the fork route, ask for their GitHub username.
 3. Run the install commands under that route below, exactly as written, with the user's substitutions.
-4. Confirm the install by listing the installed skills (the skills CLI prints them, the plugin manager shows them under `/plugin`) and tell the user to start their next session with `/gnadd prime` (or `/gnadd:gnadd prime` for the plugin route).
+4. Confirm the install by listing the installed skills (the skills CLI prints them, the plugin manager shows them under `/plugin`) and tell the user to run `/gnadd prime` (or `/gnadd:gnadd prime` for the plugin route) when they next pick up work. A fresh install adds two skills, `gnadd` and `yolo-gnadd`.
 5. If the current directory is a git repo with a GitHub remote, offer `/gnadd setup` (see [Per-project setup](#per-project-setup)). Do not run it unasked.
 
-### Route 1: Skills CLI (any agent)
+### Route 1: Skills CLI
 
 **Global install (recommended)**, so the skills are available in every repo:
 
 ```bash
-npx skills add AlexHagemeister/gnadd -g -a <agent> --copy -y
+npx skills add AlexHagemeister/gnadd -g -a claude-code --copy -y
 ```
 
-Replace `<agent>` with your agent (`cursor`, `claude-code`, `codex`, and so on). See the [supported agents list](https://github.com/vercel-labs/skills#supported-agents).
-
-Omit `-g` to install into one project only. The skills then live in `.agents/skills/` and travel with that repo.
+Omit `-g` to install into one project only. The skills then live in `.claude/skills/` and travel with that repo.
 
 **Update after a new release:**
 
@@ -206,7 +204,7 @@ The plugin manifests carry no version number on purpose: the plugin's version is
 Fork the repo on GitHub (the **Fork** button, or `gh repo fork AlexHagemeister/gnadd`), edit the skills and the guide in your fork however you like, and install from it. Both routes above work unchanged with your username in place of `AlexHagemeister`:
 
 ```bash
-npx skills add <you>/gnadd -g -a <agent> --copy -y
+npx skills add <you>/gnadd -g -a claude-code --copy -y
 ```
 
 ```bash
@@ -214,7 +212,7 @@ claude plugin marketplace add <you>/gnadd
 claude plugin install gnadd@gnadd
 ```
 
-The update commands are the same as the route you used. To work on your fork locally and install straight from the checkout, run `./scripts/sync.sh` (see [Authoring](#authoring-repo-maintainers)). Skill behavior lives in `skills/<name>/SKILL.md`, git mechanics in `bin/gnadd`. The [Repo layout](#repo-layout) table says what each file is for.
+The update commands are the same as the route you used. To work on your fork locally and install straight from the checkout, run `./scripts/sync.sh` (see [Authoring](#authoring-repo-maintainers)). Each step's behavior lives in `skills/gnadd/steps/`, git mechanics in `bin/gnadd`. The [Repo layout](#repo-layout) table says what each file is for.
 
 If you make a change you think belongs upstream, [CONTRIBUTING.md](CONTRIBUTING.md) says how to send it back.
 
@@ -226,10 +224,10 @@ If you make a change you think belongs upstream, [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Per-project setup
 
-Once per repo, run `/gnadd setup`. To apply the rails alone, without the skill:
+Once per repo, run `/gnadd setup`. Rerunning it is safe. In a repo set up before GNADD was one skill, a rerun replaces the old command names in the GNADD block and lists any it finds elsewhere. To apply the rails alone, without the skill:
 
 ```bash
-bash <path-to-installed-prime-skill>/gnadd.sh init        # add --ci for a test workflow stub
+bash <skill-folder>/gnadd.sh init        # add --ci for a test workflow stub
 ```
 
 The rails make GitHub itself enforce the core rules: squash-only merges with the PR body as the commit message, auto-deleted merged branches, and a ruleset on `main` that requires a PR and blocks force pushes. See GNADD.md Part 4, "The enforcement layers".
@@ -239,13 +237,16 @@ The rails make GitHub itself enforce the core rules: squash-only merges with the
 | Path | Role |
 |---|---|
 | `bin/gnadd` | The mechanics script. Single source of truth for every git sequence |
-| `skills/<name>/SKILL.md` | The skills: judgment and conversation around the script |
-| `skills/<name>/gnadd.sh` | Generated copies of `bin/gnadd`. Never edit these |
-| `scripts/build.sh` | Copies `bin/gnadd` into the operational skills |
+| `skills/gnadd/SKILL.md` | The overview the agent loads first: which step to open, and the rules true in every step |
+| `skills/gnadd/steps/` | One file per step, plus a few that a step opens only when needed |
+| `skills/gnadd/gnadd.sh` | A generated copy of `bin/gnadd`. Never edit it |
+| `skills/yolo-gnadd/SKILL.md` | The separate unattended skill. It reads the step files |
+| `scripts/build.sh` | Copies `bin/gnadd` into the `gnadd` skill |
 | `scripts/lint.sh` | The one shellcheck definition. CI runs it, and so does the full test run |
 | `scripts/sync.sh` | Rebuilds the copies and installs the skills from a local checkout |
 | `test/run.sh` | Test suite (bash and git only, `gh` is stubbed) |
 | `test/stub/gh` | The fake `gh` the suite runs against |
+| `test/routing/` | Measures whether plain requests open the right step in real Claude Code sessions. Run by hand, never in CI |
 | `test/TESTBED.md` | Procedure for an agent to run the whole loop end to end on a throwaway GitHub repo |
 | `scripts/release.sh` | Stamps the version and repins guide URLs to the release tag |
 | `.claude-plugin/` | Plugin and marketplace manifests that make the repo installable through the Claude Code plugin manager |
@@ -254,8 +255,8 @@ The rails make GitHub itself enforce the core rules: squash-only merges with the
 
 ## Authoring (repo maintainers)
 
-- Skill behavior: edit `skills/<name>/SKILL.md`.
-- Git mechanics: edit `bin/gnadd`, then run `./scripts/build.sh`. `test/run.sh` fails if the copies drift.
+- Step behavior: edit the step's file in `skills/gnadd/steps/`. Edit `skills/gnadd/SKILL.md` only for what is true in every step.
+- Git mechanics: edit `bin/gnadd`, then run `./scripts/build.sh`. `test/run.sh` fails if the copy drifts.
 - Always run `bash test/run.sh` before committing. Every safety guarantee is a test.
 - Run one case with `bash test/run.sh <name>`, or a set with a quoted glob (`bash test/run.sh 'question_*'`).
 - Install `shellcheck`. Without it the full run prints `lint SKIPPED`, which is not a pass: a lint error that run never saw still fails CI.
@@ -266,6 +267,6 @@ Refresh your local install after changes:
 ./scripts/sync.sh
 ```
 
-It installs to Cursor and Claude Code by default. Override the agent list with a space-separated `AGENTS` variable ([supported agents](https://github.com/vercel-labs/skills#supported-agents)): `AGENTS="cursor" ./scripts/sync.sh`.
+It installs to Claude Code. It does not remove skills that no longer exist.
 
-Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in `/gnadd help`, `/gnadd setup`, and `/gnadd setup` to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.
+Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in the help and setup files to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.

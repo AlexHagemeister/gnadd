@@ -331,6 +331,7 @@ cmd_state() {
 
   issue_from_branch "$br"
   say "issue=${ISSUE_NUM:-none}"
+  ! old_names_in_block || say "conventions=old_names"
 
   # With linked worktrees, several issues can be in flight at once. List
   # every issue and quickfix branch with the folder that holds it (none =
@@ -2051,8 +2052,8 @@ JSON
 # loads at session start. It points at GNADD and carries the single project
 # fact the round loop needs: the preview launch line. It holds no task state
 # and nothing an agent must keep updated. Writes are idempotent: rerunning
-# changes only a preview line that actually differs, and never touches text
-# outside the marked block. The optional worktree setup line is written only
+# changes only a project line that differs or wording from an older release,
+# and never touches text outside the marked block. The optional worktree setup line is written only
 # when given, never as a placeholder, because start runs it.
 
 # The file is the one whose own line is the start marker, so every later
@@ -2102,6 +2103,96 @@ ${2:+Worktree setup: $2
 BLOCK
 }
 
+# GNADD was eleven skills until it became one. A project set up before that
+# still names the old ones in its block, and maybe in text of its own.
+# `conventions` renames them inside the block and lists the rest, which is the
+# user's text to change. yolo-gnadd keeps its name, so it is not here.
+OLD_NAMES="prime:prime new-issue:new-issue start-issue:start commit:checkpoint resolve-issue:ship quickfix:quickfix init:setup vision:setup audit:setup help:help"
+OLD_NAME_RE='(^|[^A-Za-z0-9_-])(prime|new-issue|start-issue|commit|resolve-issue|quickfix|init|vision|audit|help)-gnadd($|[^A-Za-z0-9_-])'
+
+conv_block_whole() { # true when the block has its start marker, then its end marker
+  awk -v s="$CONV_START" -v e="$CONV_END" '$0 == s {a=1} $0 == e && a {ok=1; exit} END {exit !ok}' "$1"
+}
+
+conv_prose() { # the block's wording: from its start marker to its first project line
+  awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" '
+    $0 == s && !on {on=1; next}
+    on && ($0 == e || /^Preview launch:/ || index($0, k) == 1) {exit}
+    on {print}' "$1"
+}
+
+# The wording every release up to v0.6.0 wrote, with today's names in it.
+# When the block's wording changes again, compare against that version too.
+conv_prose_v060() {
+  cat <<'PROSE'
+## GNADD
+
+This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
+branches, PRs, and git history are the sole system of record. No task files,
+no progress notes. Start every session with `/gnadd prime`. Every change
+lands through an issue, a branch, and a PR, or through `/gnadd quickfix` for
+a trivial one. Project intent lives in `VISION.md` when present.
+PROSE
+}
+
+# Bring an existing block up to date in place. Wording GNADD wrote is replaced
+# whole. Wording the user edited keeps their words and gets only the new names.
+# The preview and setup lines, a path such as skills/prime-gnadd/, and all text
+# outside the block are left alone. Prints a note when it changed something.
+conv_refresh() { # conv_refresh <file>
+  local f="$1" tmp fresh pair old new script=""
+  if ! conv_block_whole "$f"; then
+    ! conv_prose "$f" | grep -qE "$OLD_NAME_RE" || \
+      note "the GNADD block still uses old command names, but it has no end marker ($CONV_END), so it was left alone; add it, then rerun"
+    return 0
+  fi
+  for pair in $OLD_NAMES; do
+    old="${pair%%:*}"; new="${pair##*:}"
+    script="${script}s#(^|[^A-Za-z0-9_./~:-])(/gnadd:|/?)${old}-gnadd(\$|[^A-Za-z0-9_/-])#\\1\\2gnadd ${new}\\3#g
+"
+  done
+  tmp="$(mktemp)"; fresh="$(mktemp)"
+  awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" '
+    $0 == s && !done {on=1}
+    $0 == e && on {on=0; done=1}
+    {print ((on && !/^Preview launch:/ && index($0, k) != 1) ? "B" : "K") $0}' "$f" \
+    | sed -E "/^B/{
+s/^B//
+${script}b
+}
+s/^K//" > "$tmp"
+  if [ "$(conv_prose "$tmp")" = "$(conv_prose_v060)" ]; then
+    conventions_block "" > "$fresh"
+    conv_prose "$fresh" > "$fresh.prose"
+    awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" -v prose="$fresh.prose" '
+      $0 == s && !seen {print; seen=1; skip=1; while ((getline line < prose) > 0) print line; next}
+      skip && ($0 == e || /^Preview launch:/ || index($0, k) == 1) {skip=0}
+      !skip {print}' "$tmp" > "$fresh"
+    cat "$fresh" > "$tmp"
+    rm -f "$fresh.prose"
+  fi
+  if ! cmp -s "$tmp" "$f"; then
+    cat "$tmp" > "$f"
+    note "the GNADD block now uses the current command names; its preview and setup lines were kept"
+  fi
+  rm -f "$tmp" "$fresh"
+}
+
+old_names_in_block() { # true when the block names a retired skill
+  local f; f="$(git rev-parse --show-toplevel)/$(conv_file_found)" || return 1
+  conv_prose "$f" | grep -qE "$OLD_NAME_RE"
+}
+
+old_names_report() { # every retired skill name left in the project's own text
+  local hits
+  hits="$(cd "$(git rev-parse --show-toplevel)" && git grep --untracked -nIE -e "$OLD_NAME_RE" -- . \
+    ':(exclude,glob)**/*-gnadd/**' ':(exclude,glob)**/skills/gnadd/**' 2>/dev/null | cut -c1-200)" || true
+  [ -n "$hits" ] || return 0
+  printf '%s\n' "$hits" | head -20 | sed 's/^/old_name=/'
+  [ "$(printf '%s\n' "$hits" | wc -l)" -le 20 ] || note "more than 20 lines name a retired skill; the first 20 are shown"
+  note "these lines name skills that are now steps of /gnadd (start-issue is start, commit is checkpoint, resolve-issue is ship, and init, vision and audit are setup); conventions left these lines as they are"
+}
+
 cmd_conventions() {
   local preview="" setup="" current="" name=""
   local usage="usage: gnadd conventions [--file CLAUDE.md|AGENTS.md] [--preview <command or URL>] [--setup <command> | none]"
@@ -2143,6 +2234,12 @@ cmd_conventions() {
       appended=1
       setup_line_exists "$f" && has_line=1
     else
+      tmp="$(mktemp)"; cp "$f" "$tmp"
+      msgs="$(conv_refresh "$f")"
+      cmp -s "$tmp" "$f" || changed=1
+      rm -f "$tmp"
+      [ -z "$msgs" ] || msgs="$msgs
+"
       current="$(sed -n 's/^Preview launch: //p' "$f" | head -1)"
       if [ -n "$preview" ] && [ "$current" != "$preview" ]; then
         tmp="$(mktemp)"
@@ -2192,6 +2289,7 @@ $msgs"
   current="$(setup_command)"
   [ -z "$current" ] || say "setup=$current"
   init_report_uncommitted
+  old_names_report
 }
 
 # ---------------------------------------------------------------- dispatch

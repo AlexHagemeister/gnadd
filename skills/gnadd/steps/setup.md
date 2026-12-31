@@ -74,6 +74,12 @@ Leave out `--preview` if there is none. The script picks `CLAUDE.md` or
 `CONV_FILE_CONFLICT` means the block is already in the other file: tell the
 user, and rerun without `--file` or let them move it.
 
+A block from an older GNADD gets the current command names. Each `old_name=`
+line is the project's own text that still names a retired skill. Show the user
+all of them with the wording you suggest, and change only what they approve. A
+fix in the conventions file lands with this PR. Other files go through
+`/gnadd quickfix` afterwards.
+
 ## 5. Land the files
 
 ```bash

@@ -70,3 +70,7 @@ Match the way it was installed, and the same scope:
 
 Updates come from `main`, not the last release, so read the release notes
 first. If `gnadd.sh` is missing, reinstall.
+
+If the user still has separate skills such as `prime-gnadd`, those are from
+v0.6.0 or earlier, and an update does not remove them. Give them these steps:
+https://github.com/AlexHagemeister/gnadd/blob/main/CHANGELOG.md#upgrading-from-the-separate-skills

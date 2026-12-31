@@ -37,8 +37,10 @@ Each phase below is executed by loading the named step of the gnadd skill — in
 alongside this one (e.g. `../gnadd/steps/start.md` relative to this
 skill's directory) — and following it faithfully, with only the specific gates
 listed below auto-approved. When a step says to read another file, such as
-`halts.md`, read it. If a step file is missing, stop and tell
-the user to reinstall GNADD (`../gnadd/steps/help.md`, Install and update). Do not reconstruct a phase from memory — an improvised loop is exactly what this design exists to
+`halts.md`, read it. If a step file is missing, stop: this skill needs the `gnadd`
+skill beside it. An update from v0.6.0 or earlier leaves it out, so give the
+user these steps: https://github.com/AlexHagemeister/gnadd/blob/main/CHANGELOG.md#upgrading-from-the-separate-skills
+Do not reconstruct a phase from memory — an improvised loop is exactly what this design exists to
 prevent, and the trace (below) will show the gap.
 
 ## Read The Hub First

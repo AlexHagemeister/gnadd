@@ -17,11 +17,11 @@ skill wins** and this doc should be corrected.
 
 | Layer | Lives at | Authoritative for | Edited by |
 |---|---|---|---|
-| **Script** | `bin/gnadd` (canonical); bundled into skills as `gnadd.sh` by `scripts/build.sh` | The git mechanics themselves: every sequence, guard, and halt, enforced in code | The agent, with the maintainer; verified by `test/run.sh` |
-| **Skills** | `skills/<name>/SKILL.md` in this repo | Judgment and conversation: the gates, questions, and interpretation around the script | The agent, with the maintainer |
-| **Skills (installed)** | Agent skills dir via `npx skills add`, or the Claude Code plugin cache via `claude plugin install` | Runtime copy your agent loads (script travels inside each skill) | Install once, then refresh per install path. GitHub installs: `npx skills update` in the matching scope. Local-checkout installs: `scripts/sync.sh`. Plugin installs: `claude plugin marketplace update gnadd`, then `claude plugin update gnadd@gnadd` (see /gnadd help's Install & Update) |
+| **Script** | `bin/gnadd` (canonical); bundled into the `gnadd` skill as `gnadd.sh` by `scripts/build.sh` | The git mechanics themselves: every sequence, guard, and halt, enforced in code | The agent, with the maintainer; verified by `test/run.sh` |
+| **Skill** | `skills/gnadd/` in this repo: `SKILL.md` and one file per step | Judgment and conversation: the gates, questions, and interpretation around the script | The agent, with the maintainer |
+| **Skill (installed)** | Agent skills dir via `npx skills add`, or the Claude Code plugin cache via `claude plugin install` | Runtime copy your agent loads (the script travels inside it) | Install once, then refresh per install path. GitHub installs: `npx skills update` in the matching scope. Local-checkout installs: `scripts/sync.sh`. Plugin installs: `claude plugin marketplace update gnadd`, then `claude plugin update gnadd@gnadd` (see /gnadd help's Install & Update) |
 | **This doc** | `GNADD.md` in this repo | The model, the rationale, and how to drive it | The agent, with the maintainer |
-| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/gnadd setup` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/gnadd setup` (once per repo, safe to rerun) |
+| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/gnadd setup` | Telling the agent the repo runs GNADD, to use the skill for its git and GitHub work, and how to launch a preview | `/gnadd setup` (once per repo, safe to rerun) |
 
 **Distribution channel:** `main` is the channel for both install paths. The
 skills CLI installs from the default branch and cannot pin tags, and the
@@ -203,8 +203,8 @@ lives where all decision history lives: in merged PRs and closed issues.
    requires a PR and blocks force pushes and deletion. After this, the worst
    case for most mistakes is an error message, not lost work. (Default keeps an
    admin bypass as a solo escape hatch; `--strict` removes it.) The conventions
-   file (`CLAUDE.md` or `AGENTS.md`) tells every agent the repo runs GNADD, to start with
-   prime, and how to launch a preview (`Preview launch: <command or URL>`, the
+   file (`CLAUDE.md` or `AGENTS.md`) tells the agent the repo runs GNADD, to use the
+   skill for its git and GitHub work, and how to launch a preview (`Preview launch: <command or URL>`, the
    one fact the round loop needs). It is a pointer, never task state, and the
    skill is safe to rerun. It can also carry how to make a fresh worktree
    runnable (`Worktree setup: <command>`), since a linked worktree holds only
@@ -215,7 +215,7 @@ lives where all decision history lives: in merged PRs and closed issues.
    in a project script that CI also runs, so it fails loudly when it goes
    stale. Init's own files reach `main` the way every change does: the skill
    lands them through a PR (`gnadd.sh init land`), never a direct commit.
-3. **Write `VISION.md` in conversation with `/gnadd setup`.** Brain-dump the
+3. **Write `VISION.md` in conversation**, also through `/gnadd setup`. Brain-dump the
    idea to the agent and let it write the document in the shape above, in your
    words, confirmed by you. It closes by offering to open the first phase (see
    "Where the higher-order requirements live"). The README is run instructions
@@ -549,7 +549,7 @@ walkthrough.
 ### Recovery: the sanctioned path out of a bad state
 
 "Halt and don't improvise" only works as a policy if there's a vetted road back.
-That road is `gnadd.sh doctor` (bundled in every skill that touches git). Run with no
+That road is `gnadd.sh doctor` (bundled in the `gnadd` skill). Run with no
 arguments it diagnoses every known bad state and prints the one safe recipe for
 each; it changes nothing on its own. The recipes:
 
@@ -608,23 +608,20 @@ is the system working. The named states: `DIRTY_TREE`, `DIVERGED_MAIN`,
 `NOT_ISSUE_BRANCH`, `NOTHING_TO_SHIP`, `PR_CONFLICTING`, `MERGEABILITY_UNKNOWN`,
 `CHECKS_PENDING`, `CHECK_FAILED`, `NO_CHECKS`, `NOT_MERGED`, `UNMERGED_COMMITS`,
 `DELETE_REFUSED`, `BRANCH_IN_WORKTREE`, `CHECKOUT_REFUSED`, `SETUP_FAILED`,
-`DROP_NEEDS_CONFIRM`, `ITEM_CLOSED`, `QUESTION_UNANSWERED`, and rarer ones. Each skill documents the conversation for
-the states it can encounter.
+`DROP_NEEDS_CONFIRM`, `ITEM_CLOSED`, `QUESTION_UNANSWERED`, and rarer ones. The conversation for each state is in the
+step that meets it, or in `steps/halts.md`.
 
 ### The skills
 
-The skills table in [README.md](README.md) is the one list: every skill, how
-it is invoked, and what it does. Each skill's source is `skills/<name>/SKILL.md`.
-What the table does not say: the operational skills (the ones that touch git)
-run their mechanics through the bundled `gnadd.sh` script, never improvised
-commands. `/gnadd setup` sits before the loop and touches no git. `/gnadd help`
-provides lightweight workflow orientation, and `/gnadd setup` reviews alignment
-when adopting or realigning a repo. Every skill can be invoked by name, and
-most also let the agent pick them up unprompted when a request matches (for
-example `/gnadd checkpoint` on "commit this" or `/gnadd help` on a workflow-shaped
-question). `yolo-gnadd` alone sets `disable-model-invocation: true`, so it
-runs only when invoked by name. All are global
-when installed with `-g`.
+The table in [README.md](README.md) is the one list: every step, how it is
+invoked, and what it does. All of them live in one skill, `gnadd`. Its
+`SKILL.md` is a short overview that sends the agent to one file per step, in
+`skills/gnadd/steps/`. Every step that touches git runs its mechanics through
+the bundled `gnadd.sh` script, never improvised commands. A step opens by name
+(`/gnadd checkpoint`) or by plain request ("commit this"), and asking for it is
+the go-ahead to begin it. A step that is the agent's own idea waits for a yes.
+`yolo-gnadd` is a separate skill because it sets `disable-model-invocation:
+true`, so it runs only when the user types it.
 
 ### The core principles
 
@@ -766,9 +763,9 @@ each choice lives here.
 
 ### Mechanics live in code, not prose (2026-07)
 **Decision:** Every git sequence the workflow depends on moved from SKILL.md prose
-into a single tested script, canonical at `bin/gnadd`, copied verbatim into each
-operational skill as `gnadd.sh` by `scripts/build.sh` (so installed skills are
-self-contained), with `test/run.sh` failing if the copies drift. Skills now hold
+into a single tested script, canonical at `bin/gnadd`, copied verbatim into the
+`gnadd` skill as `gnadd.sh` by `scripts/build.sh` (so an installed skill is
+self-contained), with `test/run.sh` failing if the copy drifts. Skills now hold
 judgment and conversation; the script holds mechanics and halts with `state=<NAME>`
 at every human decision point.
 **Why:** Prose instructions are re-performed from memory by an agent on every
@@ -1161,6 +1158,22 @@ when gh is too old instead of showing a list that looks link-free.
 if its format needs fixing more than once or another skill needs the same
 read. Revisit the suggestion step in new-issue if users decline most of its
 suggestions.
+
+### One skill with a file per step (2026-12, #146)
+**Decision:** The eleven separate skills became one, `gnadd`: a short overview
+plus one file per step, and `yolo-gnadd` beside it. Resolve is now `ship`.
+Init, vision, and audit are one `setup` step. GNADD is built and tested for
+Claude Code only.
+**Why:** Running one skill never showed the agent how the workflow fits
+together, and every session paid for eleven descriptions. The overview now
+loads with each step, and the rules true in every step are written once.
+**Asking is the go-ahead:** the old skills often asked "Run this now?" after
+the user had already asked in plain words. Only a step the agent thought of
+itself asks now. Every other stop stayed.
+**After compaction:** Claude Code keeps the overview and may drop the step
+file, so the overview tells the agent to read the step again.
+**Revisit if** plain requests start opening the wrong step, or a stop is
+crossed in a compacted session. `test/routing/` measures both.
 
 ### Skills deferred (not built speculatively)
 - **`update-issue`**: superseded (2026-09) by the round comment above. The

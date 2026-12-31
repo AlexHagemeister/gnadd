@@ -21,10 +21,10 @@ pull requests from outside are welcome, on the terms below.
 ## How to send a change
 
 1. Fork the repo and branch off `main`.
-2. Make the change. Skill behavior lives in `skills/<name>/SKILL.md`. Git
-   mechanics live in [`bin/gnadd`](bin/gnadd) only: never edit the per-skill
-   `gnadd.sh` copies, run `scripts/build.sh` to regenerate them.
-3. Run `bash test/run.sh`. It must pass, and it fails if the copies drift.
+2. Make the change. Each step's behavior lives in `skills/gnadd/steps/`. Git
+   mechanics live in [`bin/gnadd`](bin/gnadd) only: never edit
+   `skills/gnadd/gnadd.sh`, run `scripts/build.sh` to regenerate it.
+3. Run `bash test/run.sh`. It must pass, and it fails if the copy drifts.
    Install [shellcheck](https://www.shellcheck.net) first: without it the run
    prints `lint SKIPPED` and still exits 0, but CI fails on the same lint.
    `bash test/run.sh <name>` runs one case while you work.

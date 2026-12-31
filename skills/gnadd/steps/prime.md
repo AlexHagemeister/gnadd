@@ -50,8 +50,10 @@ leave out any with nothing to say:
   origin lacks, which GNADD treats as dangerous: name the commits, advise
   fixing it before new work, and point to `gnadd.sh doctor`
   ([help.md](help.md) reads its output). Also stashes (saved work that is easy
-  to forget), and unpushed work on an issue branch (`upstream=none`, or
-  `ahead_of_upstream` above 0).
+  to forget), unpushed work on an issue branch (`upstream=none`, or
+  `ahead_of_upstream` above 0), and `conventions=old_names`: the project's
+  GNADD block names commands that no longer exist, and rerunning `setup`
+  updates it.
 - **Project shape.** One or two sentences from the tree. Do not open files
   unless the user asks.
 - **Vision.** Two or three lines on Core, naming the invariants. Nothing from

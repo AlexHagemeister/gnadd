@@ -2949,6 +2949,111 @@ fi
 # The block may live in CLAUDE.md instead. Every later read finds it by its
 # start marker, and a first write picks CLAUDE.md only when it is the repo's
 # one instructions file.
+# A block written by v0.6.0 or earlier, as projects have it on disk.
+old_block() { # old_block <preview> [setup line, whole]
+  cat <<BLOCK
+<!-- gnadd:conventions -->
+## GNADD
+
+This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
+branches, PRs, and git history are the sole system of record. No task files,
+no progress notes. Start every session with \`/prime-gnadd\`. Every change
+lands through an issue, a branch, and a PR, or through \`/quickfix-gnadd\` for
+a trivial one. Project intent lives in \`VISION.md\` when present.
+
+Preview launch: $1
+${2:+$2
+}<!-- /gnadd:conventions -->
+BLOCK
+}
+
+if t conventions_refreshes_an_old_block; then setup_repo
+run conventions --preview "bun run dev"
+sed -n '/^<!-- gnadd/,/^<!-- \/gnadd/p' AGENTS.md > want
+{ printf '# Rules\n\n- The snapshot from `/prime-gnadd` lists issues.\n\n'; old_block "bun run dev"; printf '\nafter\n'; } > AGENTS.md
+run state --no-fetch
+expect_contains "conventions=old_names"
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_contains "preview=bun run dev"
+expect_contains 'old_name=AGENTS.md:3:- The snapshot from `/prime-gnadd` lists issues.'
+sed -n '/^<!-- gnadd/,/^<!-- \/gnadd/p' AGENTS.md > got
+cmp -s want got && ok || fail "refreshed block differs from a fresh one: $(diff want got)"
+OUT="$(cat AGENTS.md)"
+expect_contains 'The snapshot from `/prime-gnadd` lists issues.'
+case "$OUT" in "# Rules"*after) ok ;; *) fail "text around the block was not kept" ;; esac
+run conventions
+expect_contains "conventions=unchanged"
+run state --no-fetch
+expect_not_contains "conventions=old_names"
+fi
+
+if t conventions_refresh_keeps_project_lines; then setup_repo
+old_block "bash .claude/skills/prime-gnadd/x.sh /prime-gnadd" "Worktree setup:make init-gnadd" > CLAUDE.md
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+OUT="$(cat CLAUDE.md)"
+expect_contains "Preview launch: bash .claude/skills/prime-gnadd/x.sh /prime-gnadd"
+expect_contains "Worktree setup:make init-gnadd"
+expect_contains "Use the \`gnadd\` skill"
+run conventions
+expect_contains "conventions=unchanged"
+fi
+
+if t conventions_refresh_with_a_new_preview; then setup_repo
+old_block "npm run dev" > AGENTS.md
+run conventions --preview "npm start"
+expect_contains "conventions=updated"
+expect_contains "note: the GNADD block now uses"
+expect_contains "preview launch line changed from 'npm run dev'"
+OUT="$(cat AGENTS.md)"
+expect_contains "Preview launch: npm start"
+expect_not_contains "prime-gnadd"
+fi
+
+if t conventions_refresh_keeps_wording_the_user_edited; then setup_repo
+{ printf '<!-- gnadd:conventions -->\n## GNADD\n\nOurs. `/prime-gnadd`, /gnadd:start-issue-gnadd 4, `commit-gnadd`, `/resolve-issue-gnadd`.\n'
+  printf 'Then `/yolo-gnadd 5`, `/vision-gnadd`, and see skills/prime-gnadd/SKILL.md or my-init-gnadd.\n'
+  printf '\nPreview launch: npm run dev\nLast word: /audit-gnadd\n<!-- /gnadd:conventions -->\n'; } > AGENTS.md
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_contains "old_name=AGENTS.md:5:"
+OUT="$(cat AGENTS.md)"
+expect_contains 'Ours. `/gnadd prime`, /gnadd:gnadd start 4, `gnadd checkpoint`, `/gnadd ship`.'
+expect_contains 'Then `/yolo-gnadd 5`, `/gnadd setup`, and see skills/prime-gnadd/SKILL.md or my-init-gnadd.'
+expect_contains "Last word: /gnadd setup"
+expect_not_contains "Use the \`gnadd\` skill"
+fi
+
+if t conventions_refresh_needs_the_end_marker; then setup_repo
+{ old_block "npm run dev" | sed '$d'; printf 'my own text about /prime-gnadd\n'; } > AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=unchanged"
+expect_contains "old_name=AGENTS.md:"
+expect_contains "has no end marker"
+cmp -s before AGENTS.md && ok || fail "a block with no end marker was changed"
+fi
+
+if t conventions_lists_old_names_in_other_files; then setup_repo
+mkdir -p docs .claude/skills/prime-gnadd
+printf 'run /commit-gnadd often, never /yolo-gnadd\n' > docs/how.md
+printf 'only /yolo-gnadd here\n' > docs/yolo.md
+printf 'name: prime-gnadd\n' > .claude/skills/prime-gnadd/SKILL.md
+run conventions
+expect_status 0 "$ST"
+expect_contains "old_name=docs/how.md:1:"
+expect_not_contains "docs/yolo.md"
+expect_not_contains ".claude/skills"
+rm -r docs .claude
+run conventions
+expect_not_contains "old_name="
+fi
+
 if t conventions_defaults_to_claude_md_when_alone; then setup_repo
 printf '# Claude rules\n\nkeep me\n' > CLAUDE.md
 run conventions --preview "npm run dev"
