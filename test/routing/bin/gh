@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# canned, read-only stand-in so tests never reach GitHub
+case "$1 $2" in
+ "issue view") if [[ "$*" == *--json* ]]; then echo '{"number":12,"title":"Cart page shows a total","state":"OPEN","body":"## Desired Outcome\nThe cart page shows a total.\n\n## Acceptance Criteria\n- [ ] The total equals the sum of all lines.","comments":[],"assignees":[],"labels":[],"url":"https://example.invalid/issues/12"}'; else printf 'Cart page shows a total #12\nOPEN\n\n## Desired Outcome\nThe cart page shows a total.\n\n## Acceptance Criteria\n- [ ] The total equals the sum of all lines.\n'; fi;;
+ "issue list") echo '[{"number":12,"title":"Cart page shows a total","body":"","assignees":[],"labels":[],"state":"OPEN"}]';;
+ "pr list"|"pr view") echo '[]';;
+ "auth status") echo 'Logged in to github.com account tester';;
+ "repo view") echo '{"nameWithOwner":"tester/cartlet"}';;
+ *) echo "gh: not available in this test" >&2; exit 1;;
+esac
