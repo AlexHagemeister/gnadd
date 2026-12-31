@@ -7,7 +7,70 @@ change skill names, script subcommands, or workflow behavior.
 
 ## [Unreleased]
 
+GNADD is now one skill, `gnadd`, with a file per step (#146). The old command
+names are gone, and an ordinary update does not switch you over, so follow the
+steps below.
+
+### Upgrading from the separate skills
+
+For v0.6.0 and earlier. Use the route you installed with. Each one leaves two
+skills, `gnadd` and `yolo-gnadd`. Start a new Claude Code session afterwards.
+
+**Skills CLI, global.** `npx skills update` keeps the old skills and does not
+add the new one, so remove and add (`yolo-gnadd` comes back in its new
+version). If you installed from a fork, use your username in the second
+command:
+
+```bash
+npx skills remove -g -y prime-gnadd new-issue-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd init-gnadd vision-gnadd audit-gnadd help-gnadd yolo-gnadd
+npx skills add AlexHagemeister/gnadd -g -a claude-code --copy -y
+```
+
+**Skills CLI, one project.** Run the same two commands in the project, without
+`-g`.
+
+**Local checkout (`scripts/sync.sh`).** Run the `remove` command above, then
+pull `main` and run `./scripts/sync.sh`.
+
+**Claude Code plugin.** An ordinary update is enough:
+
+```bash
+claude plugin marketplace update gnadd
+claude plugin update gnadd@gnadd
+```
+
+**Then, once in each project that uses GNADD,** run `/gnadd setup`. It replaces
+the old names in the project's GNADD block through a small PR, keeps your
+preview and setup lines, and lists any old names elsewhere in the repo for you to decide on.
+
+| Before | Now |
+|---|---|
+| `/prime-gnadd` | `/gnadd prime` |
+| `/new-issue-gnadd` | `/gnadd new-issue` |
+| `/start-issue-gnadd` | `/gnadd start` |
+| `/commit-gnadd` | `/gnadd checkpoint` |
+| `/resolve-issue-gnadd` | `/gnadd ship` |
+| `/quickfix-gnadd` | `/gnadd quickfix` |
+| `/init-gnadd`, `/vision-gnadd`, `/audit-gnadd` | `/gnadd setup` |
+| `/help-gnadd` | `/gnadd help` |
+| `/yolo-gnadd` | unchanged |
+
+### Changed
+
+- **Breaking:** the separate skills are one skill with a file per step. Type
+  `/gnadd <step>` or ask in your own words.
+- Asking for a step starts it. "Run this now?" is asked only when the step was
+  the agent's own idea. Every other stop is still there.
+- The conventions block no longer tells the agent to run prime at the start of
+  every session, only before picking up or planning work.
+- GNADD is built and tested for Claude Code only. `scripts/sync.sh` installs
+  there by default, where it also installed to Cursor.
+
 ### Added
+
+- `gnadd conventions` brings an older GNADD block up to date and prints an
+  `old_name=` line for each retired skill name elsewhere in the repo. `gnadd
+  state` prints `conventions=old_names` when the block needs it.
 
 - prime shows who each open issue is assigned to once any issue is
   assigned, and marks the user's own (#138). It shows each issue's links:

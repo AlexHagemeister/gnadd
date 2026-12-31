@@ -1,12 +1,12 @@
 # CLAUDE.md: working in the GNADD repo
 
-This is the source repo of GNADD, Alex's published agent-driven development workflow. `GNADD.md` is the canonical guide, the skills under `skills/` are the executable spec, and `bin/gnadd` is the tested script that carries every git mechanic. Repo facts and the authority chain (guide < skill < script) live in AGENTS.md, imported below. This file holds how Alex wants agents to work here, plus the vault connector.
+This is the source repo of GNADD, Alex's published agent-driven development workflow. `GNADD.md` is the canonical guide, the step files under `skills/gnadd/` are the executable spec, and `bin/gnadd` is the tested script that carries every git mechanic. Repo facts and the authority chain (guide < skill < script) live in AGENTS.md, imported below. This file holds how Alex wants agents to work here, plus the vault connector.
 
 @AGENTS.md
 
 ## The repo runs on its own loop
 
-Dogfood it. Start every session with `/prime-gnadd`. Every change lands through an issue, a branch, and a PR that Alex checks and merges, or through `/quickfix-gnadd` for a trivial one. No direct commits to `main`, no markdown task or progress files, no design doc the agent is expected to keep current. Edit `bin/gnadd`, run `scripts/build.sh`, and let `test/run.sh` prove the per-skill copies match. When the guide and a skill disagree on a mechanic, fix the guide.
+Dogfood it. Run `/gnadd prime` before picking up or planning work, not to answer a question. Every change lands through an issue, a branch, and a PR that Alex checks and merges, or through `/gnadd quickfix` for a trivial one. No direct commits to `main`, no markdown task or progress files, no design doc the agent is expected to keep current. Edit `bin/gnadd`, run `scripts/build.sh`, and let `test/run.sh` prove the skill's copy matches. When the guide and a skill disagree on a mechanic, fix the guide.
 
 ## How Alex works with agents
 

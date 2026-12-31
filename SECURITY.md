@@ -27,8 +27,8 @@ your agent. Reports are especially welcome for:
 
 Review skills before installing them — installed skills run with your
 agent's full permissions. All git mechanics here are concentrated in one
-auditable script ([`bin/gnadd`](bin/gnadd), copied verbatim into each
-operational skill), and its behavior is covered by the test suite.
+auditable script ([`bin/gnadd`](bin/gnadd), copied verbatim into the
+`gnadd` skill), and its behavior is covered by the test suite.
 
 The script runs one command that GNADD does not write. When `gnadd start`
 runs in a linked worktree that has not been set up yet, it runs the

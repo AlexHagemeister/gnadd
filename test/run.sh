@@ -638,7 +638,7 @@ echo x > local.txt && git_q add local.txt && git_q commit -m "stray commit"
 run doctor --rescue-main quickfix/stray
 expect_status 0 "$ST"
 expect_contains "rescued=true"
-expect_contains "/quickfix-gnadd"
+expect_contains "/gnadd quickfix"
 expect_contains "gnadd start <N> <slug> --from quickfix/stray"
 expect_contains "gnadd drop quickfix/stray"
 run quickfix ship
@@ -2793,7 +2793,7 @@ expect_contains "conventions=created"
 expect_contains "preview=npm run dev"
 OUT="$(cat AGENTS.md)"
 expect_contains "<!-- gnadd:conventions -->"
-expect_contains "/prime-gnadd"
+expect_contains "/gnadd prime"
 expect_contains "Preview launch: npm run dev"
 fi
 
@@ -2949,6 +2949,202 @@ fi
 # The block may live in CLAUDE.md instead. Every later read finds it by its
 # start marker, and a first write picks CLAUDE.md only when it is the repo's
 # one instructions file.
+# A block written by v0.6.0 or earlier, as projects have it on disk.
+old_block() { # old_block <preview> [setup line, whole]
+  cat <<BLOCK
+<!-- gnadd:conventions -->
+## GNADD
+
+This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
+branches, PRs, and git history are the sole system of record. No task files,
+no progress notes. Start every session with \`/prime-gnadd\`. Every change
+lands through an issue, a branch, and a PR, or through \`/quickfix-gnadd\` for
+a trivial one. Project intent lives in \`VISION.md\` when present.
+
+Preview launch: $1
+${2:+$2
+}<!-- /gnadd:conventions -->
+BLOCK
+}
+
+if t conventions_refreshes_an_old_block; then setup_repo
+run conventions --preview "bun run dev"
+sed -n '/^<!-- gnadd/,/^<!-- \/gnadd/p' AGENTS.md > want
+{ printf '# Rules\n\n- The snapshot from `/prime-gnadd` lists issues.\n\n'; old_block "bun run dev"; printf '\nafter\n'; } > AGENTS.md
+run state --no-fetch
+expect_contains "conventions=old_names"
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_contains "preview=bun run dev"
+expect_contains 'old_name=AGENTS.md:3:- The snapshot from `/prime-gnadd` lists issues.'
+sed -n '/^<!-- gnadd/,/^<!-- \/gnadd/p' AGENTS.md > got
+cmp -s want got && ok || fail "refreshed block differs from a fresh one: $(diff want got)"
+OUT="$(cat AGENTS.md)"
+expect_contains 'The snapshot from `/prime-gnadd` lists issues.'
+case "$OUT" in "# Rules"*after) ok ;; *) fail "text around the block was not kept" ;; esac
+run conventions
+expect_contains "conventions=unchanged"
+run state --no-fetch
+expect_not_contains "conventions=old_names"
+fi
+
+if t conventions_refresh_keeps_project_lines; then setup_repo
+old_block "bash .claude/skills/prime-gnadd/x.sh /prime-gnadd" "Worktree setup:make init-gnadd" > CLAUDE.md
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+OUT="$(cat CLAUDE.md)"
+expect_contains "Preview launch: bash .claude/skills/prime-gnadd/x.sh /prime-gnadd"
+expect_contains "Worktree setup:make init-gnadd"
+expect_contains "Use the \`gnadd\` skill"
+run conventions
+expect_contains "conventions=unchanged"
+fi
+
+if t conventions_refresh_with_a_new_preview; then setup_repo
+old_block "npm run dev" > AGENTS.md
+run conventions --preview "npm start"
+expect_contains "conventions=updated"
+expect_contains "note: the GNADD block now uses"
+expect_contains "preview launch line changed from 'npm run dev'"
+OUT="$(cat AGENTS.md)"
+expect_contains "Preview launch: npm start"
+expect_not_contains "prime-gnadd"
+fi
+
+if t conventions_refresh_keeps_wording_the_user_edited; then setup_repo
+{ printf '<!-- gnadd:conventions -->\n## GNADD\n\nOurs. `/prime-gnadd`, /gnadd:start-issue-gnadd 4, `commit-gnadd`, `/resolve-issue-gnadd`.\n'
+  printf 'Then `/yolo-gnadd 5`, `/vision-gnadd`, and see skills/prime-gnadd/SKILL.md or my-init-gnadd.\n'
+  printf '\nPreview launch: npm run dev\nLast word: /audit-gnadd\n<!-- /gnadd:conventions -->\n'; } > AGENTS.md
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_contains "old_name=AGENTS.md:5:"
+OUT="$(cat AGENTS.md)"
+expect_contains 'Ours. `/gnadd prime`, /gnadd:gnadd start 4, `gnadd checkpoint`, `/gnadd ship`.'
+expect_contains 'Then `/yolo-gnadd 5`, `/gnadd setup`, and see skills/prime-gnadd/SKILL.md or my-init-gnadd.'
+expect_contains "Last word: /gnadd setup"
+expect_not_contains "Use the \`gnadd\` skill"
+fi
+
+if t conventions_refresh_needs_the_end_marker; then setup_repo
+{ old_block "npm run dev" | sed '$d'; printf 'my own text about /prime-gnadd\n'; } > AGENTS.md
+printf 'a line from Windows\r\n' >> AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_status 0 "$ST"
+expect_contains "conventions=unchanged"
+expect_contains "old_name=AGENTS.md:"
+expect_contains "has no end marker"
+cmp -s before AGENTS.md && ok || fail "a block with no end marker was changed"
+fi
+
+# The refresh rewrites the user's own file, so nothing outside the block may
+# ever be lost, whatever the bytes and whatever fails.
+if t conventions_refresh_keeps_bytes_that_are_not_utf8; then setup_repo
+{ old_block "npm run dev"; printf '\ncaf\351 rules\nlast line\n'; } > CLAUDE.md
+OUT="$(LC_ALL=en_US.UTF-8 "$GNADD" conventions --preview "npm run dev" --setup none 2>&1)"; ST=$?
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_not_contains "unbound"
+[ "$(tail -n 2 CLAUDE.md | LC_ALL=C od -An -c)" = "$(printf 'caf\351 rules\nlast line\n' | LC_ALL=C od -An -c)" ] && ok || fail "text after the block was changed"
+grep -q 'gnadd` skill' CLAUDE.md && ok || fail "the block was not refreshed"
+cp CLAUDE.md before
+OUT="$(LC_ALL=en_US.UTF-8 "$GNADD" conventions 2>&1)"
+expect_contains "conventions=unchanged"
+cmp -s before CLAUDE.md && ok || fail "a current block was rewritten"
+fi
+
+if t conventions_refresh_failure_leaves_the_file; then setup_repo
+{ old_block "npm run dev"; printf 'mine\n'; } > AGENTS.md
+cp AGENTS.md before
+mkdir fake
+printf '#!/bin/sh\n[ "$1" = -E ] && { echo partial; exit 1; }\nexec %s "$@"\n' "$(command -v sed)" > fake/sed
+chmod +x fake/sed
+OUT="$(PATH="$PWD/fake:$PATH" "$GNADD" conventions 2>&1)"; ST=$?
+expect_status 2 "$ST"
+expect_contains "state=CONV_REFRESH_FAILED"
+cmp -s before AGENTS.md && ok || fail "a failed refresh changed the file"
+fi
+
+if t conventions_refresh_puts_the_file_back_when_the_write_fails; then setup_repo
+{ old_block "npm run dev"; printf 'mine\n'; } > AGENTS.md
+cp AGENTS.md before
+mkdir fake
+# the write back is the only cat of a lone mktemp file: let it write a little, then fail
+printf '#!/bin/sh\ncase "$1" in */renamed|*/prose|"") exec %s "$@" ;; esac\necho partial; exit 1\n' "$(command -v cat)" > fake/cat
+chmod +x fake/cat
+OUT="$(PATH="$PWD/fake:$PATH" "$GNADD" conventions 2>&1)"; ST=$?
+expect_status 2 "$ST"
+expect_contains "the file is as it was"
+cmp -s before AGENTS.md && ok || fail "a failed write lost the user's text"
+fi
+
+if t conventions_refresh_skips_a_file_with_nul; then setup_repo
+{ old_block "npm run dev"; printf 'keep\000this\n'; } > AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_status 0 "$ST"
+expect_contains "NUL byte"
+cmp -s before AGENTS.md && ok || fail "a file with a NUL byte was changed"
+fi
+
+if t conventions_refresh_and_the_final_newline; then setup_repo
+run conventions --preview "npm run dev"
+printf '\nno newline at the end' >> AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_contains "conventions=unchanged"
+cmp -s before AGENTS.md && ok || fail "a current file was changed"
+{ old_block "npm run dev"; printf 'no newline at the end'; } > AGENTS.md
+run conventions
+expect_contains "conventions=updated"
+[ "$(tail -c 1 AGENTS.md)" = "d" ] && ok || fail "a final newline was added"
+fi
+
+if t conventions_state_flags_only_what_a_rerun_fixes; then setup_repo
+printf '<!-- gnadd:conventions -->\nSee .claude/skills/prime-gnadd/SKILL.md\nPreview launch: x\n<!-- /gnadd:conventions -->\n' > AGENTS.md
+run state --no-fetch
+expect_not_contains "conventions=old_names"
+printf '<!-- gnadd:conventions -->\nOurs\nPreview launch: x\nthen /prime-gnadd\n<!-- /gnadd:conventions -->\n' > AGENTS.md
+run state --no-fetch
+expect_contains "conventions=old_names"
+fi
+
+if t conventions_refresh_says_why_it_skips_crlf; then setup_repo
+old_block "npm run dev" | sed "s/\$/$(printf '\r')/" > AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_status 0 "$ST"
+expect_contains "Windows line endings"
+cmp -s before AGENTS.md && ok || fail "a CRLF block was changed"
+fi
+
+if t conventions_old_name_list_is_capped; then setup_repo
+i=0; while [ $i -lt 6000 ]; do echo "run /prime-gnadd first, then carry on with the rest of the day"; i=$((i+1)); done > notes.md
+run conventions
+expect_status 0 "$ST"
+[ "$(printf '%s\n' "$OUT" | grep -c '^old_name=')" = "20" ] && ok || fail "the list was not capped at 20"
+expect_contains "6000 lines name a retired skill"
+expect_contains "now steps of /gnadd"
+fi
+
+if t conventions_lists_old_names_in_other_files; then setup_repo
+mkdir -p docs .claude/skills/prime-gnadd
+printf 'run /commit-gnadd often, never /yolo-gnadd\n' > docs/how.md
+printf 'only /yolo-gnadd here\n' > docs/yolo.md
+printf 'name: prime-gnadd\n' > .claude/skills/prime-gnadd/SKILL.md
+run conventions
+expect_status 0 "$ST"
+expect_contains "old_name=docs/how.md:1:"
+expect_not_contains "docs/yolo.md"
+expect_not_contains ".claude/skills"
+rm -r docs .claude
+run conventions
+expect_not_contains "old_name="
+fi
+
 if t conventions_defaults_to_claude_md_when_alone; then setup_repo
 printf '# Claude rules\n\nkeep me\n' > CLAUDE.md
 run conventions --preview "npm run dev"
@@ -3040,15 +3236,11 @@ git diff --quiet HEAD -- CLAUDE.md && ok || fail "CLAUDE.md not committed"
 fi
 
 if t skill_copies_in_sync; then CURRENT=skill_copies_in_sync
-for skill in prime-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd yolo-gnadd init-gnadd; do
-  if [ ! -f "$ROOT/skills/$skill/gnadd.sh" ]; then
-    fail "skills/$skill/gnadd.sh missing, run scripts/build.sh"
-  elif ! diff -q "$ROOT/bin/gnadd" "$ROOT/skills/$skill/gnadd.sh" >/dev/null; then
-    fail "skills/$skill/gnadd.sh out of sync with bin/gnadd, run scripts/build.sh"
-  else
-    ok
-  fi
-done
+if ! diff -q "$ROOT/bin/gnadd" "$ROOT/skills/gnadd/gnadd.sh" >/dev/null 2>&1; then
+  fail "skills/gnadd/gnadd.sh missing or out of sync with bin/gnadd, run scripts/build.sh"
+else ok; fi
+# One copy only: yolo-gnadd runs the gnadd skill's copy.
+[ "$(find "$ROOT/skills" -name gnadd.sh | wc -l | tr -d ' ')" = 1 ] && ok || fail "more than one gnadd.sh under skills/"
 fi
 
 if t plugin_manifests; then CURRENT=plugin_manifests
@@ -3084,16 +3276,35 @@ else
 fi
 fi
 
-if t skill_self_refs_have_a_copy; then CURRENT=skill_self_refs_have_a_copy
-# A SKILL.md that tells the agent to run gnadd.sh from its own directory must
-# ship the script there. A skill without a copy (new-issue, vision, help,
-# audit) names the sibling that has one: "<prime-gnadd skill-dir>/gnadd.sh".
-for dir in "$ROOT"/skills/*/; do
-  name="$(basename "$dir")"
-  if grep -q '<skill-dir>/gnadd.sh' "$dir/SKILL.md" && [ ! -f "$dir/gnadd.sh" ]; then
-    fail "skills/$name/SKILL.md runs <skill-dir>/gnadd.sh but the build does not copy the script there (add it to scripts/build.sh, or name the prime-gnadd copy)"
-  else ok; fi
+if t skill_file_refs_exist; then CURRENT=skill_file_refs_exist
+# The hub names every step file and every step file is in the hub, every step
+# is offered in argument-hint, and every relative path yolo-gnadd loads is real.
+HUB="$ROOT/skills/gnadd/SKILL.md"
+for f in "$ROOT"/skills/gnadd/steps/*.md; do
+  step="$(basename "$f" .md)"
+  # Not steps: files a step opens when it needs them.
+  case "$step" in halts|questions|setup-*)
+    grep -qF "($step.md)" "$ROOT"/skills/gnadd/steps/*.md && ok || fail "no step links steps/$step.md"
+    continue ;;
+  esac
+  grep -qF "| \`$step\` | [steps/$step.md](steps/$step.md) |" "$HUB" && ok || fail "steps/$step.md is missing from the hub's table"
+  grep "^argument-hint:" "$HUB" | grep -qE "[^a-z-]$step[^a-z-]" && ok || fail "step $step is missing from argument-hint"
 done
+for p in $(grep -oE '\(steps/[a-z-]+\.md\)' "$HUB" | tr -d '()'); do
+  [ -f "$ROOT/skills/gnadd/$p" ] && ok || fail "the hub links $p, which does not exist"
+done
+for p in $(grep -oE '\.\./gnadd/[a-z/-]+\.md' "$ROOT/skills/yolo-gnadd/SKILL.md" | sort -u); do
+  [ -f "$ROOT/skills/yolo-gnadd/$p" ] && ok || fail "yolo-gnadd loads $p, which does not exist"
+done
+# Every halt the script can print is explained somewhere in the skill.
+for st in $(grep -oE "die_state [A-Z_]+" "$ROOT/bin/gnadd" | cut -d' ' -f2 | sort -u); do
+  grep -rqF "$st" "$ROOT/skills/gnadd/SKILL.md" "$ROOT/skills/gnadd/steps" && ok || fail "state=$st is not explained in any step file"
+done
+for p in $(grep -ohE '\]\([a-z-]+\.md\)' "$ROOT"/skills/gnadd/steps/*.md | tr -d ']()' | sort -u); do
+  [ -f "$ROOT/skills/gnadd/steps/$p" ] && ok || fail "a step links $p, which does not exist"
+done
+DESC="$(awk '/^description:/{f=1;next} /^[a-z-]+:/{f=0} f' "$HUB" | tr -s ' \n' ' ')"
+[ "${#DESC}" -le 1024 ] && ok || fail "the gnadd description is ${#DESC} characters, over the skill spec's 1024"
 fi
 
 if t mechanics_have_no_em_dash; then CURRENT=mechanics_have_no_em_dash
@@ -3106,17 +3317,23 @@ done
 fi
 
 if t docs_name_every_skill; then CURRENT=docs_name_every_skill
-# The README's skills table is the one list of skills (GNADD.md points at it).
-# Every skill on disk must be in it, and no doc may name a skill that is not on disk.
-for dir in "$ROOT"/skills/*/; do
-  name="$(basename "$dir")"
-  if grep -q "^| \`$name\`" "$ROOT/README.md"; then ok
-  else fail "skills/$name is missing from the README skills table"; fi
+# The README's table is the one list of steps (GNADD.md points at it). Every
+# step on disk must be in it, and no doc may name a step or skill that is gone.
+for f in "$ROOT"/skills/gnadd/steps/*.md; do
+  step="$(basename "$f" .md)"
+  case "$step" in halts|questions|setup-*) continue ;; esac
+  if grep -qF "| \`$step\` |" "$ROOT/README.md"; then ok
+  else fail "step $step is missing from the README table"; fi
 done
+grep -qF "| \`yolo-gnadd\` |" "$ROOT/README.md" && ok || fail "yolo-gnadd is missing from the README table"
 for doc in README.md GNADD.md; do
   for name in $(grep -oE '[a-z]+(-[a-z]+)*-gnadd' "$ROOT/$doc" | sort -u); do
     if [ -d "$ROOT/skills/$name" ]; then ok
     else fail "$doc names '$name' but skills/$name does not exist"; fi
+  done
+  for step in $(grep -oE '\`/gnadd [a-z][a-z-]*' "$ROOT/$doc" | sed 's/.*gnadd //' | sort -u); do
+    if [ -f "$ROOT/skills/gnadd/steps/$step.md" ]; then ok
+    else fail "$doc names '/gnadd $step' but there is no such step"; fi
   done
 done
 fi

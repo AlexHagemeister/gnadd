@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Author-local sync: rebuild skill copies and install to every agent in
-# AGENTS (space-separated; override like AGENTS="cursor" ./scripts/sync.sh).
-AGENTS="${AGENTS:-cursor claude-code}"
+# Author-local sync: rebuild the skill's script copy and install to every agent
+# in AGENTS (space-separated). GNADD is built and tested for Claude Code. It
+# installs and overwrites, and never removes a skill that no longer exists.
+AGENTS="${AGENTS:-claude-code}"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"

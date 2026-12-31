@@ -331,6 +331,7 @@ cmd_state() {
 
   issue_from_branch "$br"
   say "issue=${ISSUE_NUM:-none}"
+  ! old_names_in_block || say "conventions=old_names"
 
   # With linked worktrees, several issues can be in flight at once. List
   # every issue and quickfix branch with the folder that holds it (none =
@@ -972,7 +973,7 @@ cmd_quickfix_guard() {
   file_count="$(printf '%s' "$files" | grep -c . || true)"
 
   # A newly added VISION.md is exempt from the line budget: it is the intent
-  # document vision-gnadd writes, touches no code, and any real one is longer
+  # document /gnadd setup writes, touches no code, and any real one is longer
   # than the budget. Editing an existing VISION.md stays under the budget.
   local exempt=""
   if { git diff --name-status "$base...HEAD" 2>/dev/null; git diff --name-status HEAD 2>/dev/null; } | grep -qE '^A[[:space:]]+VISION\.md$'; then
@@ -1089,14 +1090,14 @@ cmd_doctor() {
       note "recipe: gnadd doctor --rescue-main quickfix/<slug>   (or rescue/<desc>)"
       note "  moves the stray commits to a rescue branch (lossless), realigns $MAIN to origin/$MAIN"
       note "  without any reset, and leaves you on the rescue branch. A quickfix/ name lets"
-      note "  /quickfix-gnadd ship it as-is; any name can become an issue branch or be dropped"
+      note "  /gnadd quickfix ship it as-is; any name can become an issue branch or be dropped"
     fi
   fi
 
   if [ "$br" = "$MAIN" ] && tree_dirty; then
     findings=$((findings+1))
     say "finding=DIRTY_TREE_ON_MAIN"
-    note "recipe: /start-issue-gnadd carries these changes onto a fresh issue branch losslessly"
+    note "recipe: /gnadd start carries these changes onto a fresh issue branch losslessly"
   fi
 
   local stashes; stashes=$(git stash list | wc -l | tr -d ' ')
@@ -1179,7 +1180,7 @@ doctor_rescue_main() {
   note "stray commits preserved on '$rescue'; you are standing on it. Never push them to $MAIN directly"
   note "next step, one of:"
   if [[ "$rescue" =~ ^quickfix/ ]]; then
-    note "  land as a quickfix:   /quickfix-gnadd (the branch already has a quickfix/ name; 'gnadd quickfix ship' accepts it)"
+    note "  land as a quickfix:   /gnadd quickfix (the branch already has a quickfix/ name; 'gnadd quickfix ship' accepts it)"
   else
     note "  land as a quickfix:   not with this name (quickfix ship wants quickfix/<slug>); next time rescue onto one"
   fi
@@ -1565,7 +1566,7 @@ cmd_round_feedback() {
   fi
   round_load "$ISSUE_NUM"
   local n="$ROUND_N"
-  [ "$n" -gt 0 ] || die_state NO_ROUNDS "issue #$ISSUE_NUM has no round comment yet; feedback answers a round, post one first (commit-gnadd)"
+  [ "$n" -gt 0 ] || die_state NO_ROUNDS "issue #$ISSUE_NUM has no round comment yet; feedback answers a round, post one first (/gnadd checkpoint)"
   [ "$ROUND_LAST" != "feedback" ] || die_state FEEDBACK_RECORDED "round $n's feedback is already on the record; a new round comes first, then its feedback"
   local body; body="$(mktemp)"
   {
@@ -2051,8 +2052,8 @@ JSON
 # loads at session start. It points at GNADD and carries the single project
 # fact the round loop needs: the preview launch line. It holds no task state
 # and nothing an agent must keep updated. Writes are idempotent: rerunning
-# changes only a preview line that actually differs, and never touches text
-# outside the marked block. The optional worktree setup line is written only
+# changes only a project line that differs or wording from an older release,
+# and never touches text outside the marked block. The optional worktree setup line is written only
 # when given, never as a placeholder, because start runs it.
 
 # The file is the one whose own line is the start marker, so every later
@@ -2088,14 +2089,146 @@ $CONV_START
 
 This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
 branches, PRs, and git history are the sole system of record. No task files,
-no progress notes. Start every session with \`/prime-gnadd\`. Every change
-lands through an issue, a branch, and a PR, or through \`/quickfix-gnadd\` for
-a trivial one. Project intent lives in \`VISION.md\` when present.
+no progress notes. Every change lands through an issue, a branch, and a PR, or
+through \`/gnadd quickfix\` for a trivial one.
+
+Use the \`gnadd\` skill for issues, branches, commits, and PRs, even for a bare
+"commit this". Do not do them with plain git or gh. Run \`/gnadd prime\` before
+picking up or planning work, not to answer a question. Project intent lives in
+\`VISION.md\` when present.
 
 Preview launch: ${1:-$CONV_PLACEHOLDER}
 ${2:+Worktree setup: $2
 }$CONV_END
 BLOCK
+}
+
+# GNADD was eleven skills until it became one. A project set up before that
+# still names the old ones in its block, and maybe in text of its own.
+# `conventions` renames them inside the block and lists the rest, which is the
+# user's text to change. yolo-gnadd keeps its name, so it is not here.
+OLD_NAMES="prime:prime new-issue:new-issue start-issue:start commit:checkpoint resolve-issue:ship quickfix:quickfix init:setup vision:setup audit:setup help:help"
+OLD_NAME_RE='(^|[^A-Za-z0-9_-])(prime|new-issue|start-issue|commit|resolve-issue|quickfix|init|vision|audit|help)-gnadd($|[^A-Za-z0-9_-])'
+
+conv_block_whole() { # true when the block has its start marker, then its end marker
+  awk -v s="$CONV_START" -v e="$CONV_END" '$0 == s {a=1} $0 == e && a {ok=1; exit} END {exit !ok}' "$1"
+}
+
+conv_prose() { # the block's wording: from its start marker to its first project line
+  awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" '
+    $0 == s && !on {on=1; next}
+    on && ($0 == e || /^Preview launch:/ || index($0, k) == 1) {exit}
+    on {print}' "$1"
+}
+
+# The wording every release up to v0.6.0 wrote, with today's names in it.
+# When the block's wording changes again, compare against that version too.
+conv_prose_v060() {
+  cat <<'PROSE'
+## GNADD
+
+This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
+branches, PRs, and git history are the sole system of record. No task files,
+no progress notes. Start every session with `/gnadd prime`. Every change
+lands through an issue, a branch, and a PR, or through `/gnadd quickfix` for
+a trivial one. Project intent lives in `VISION.md` when present.
+PROSE
+}
+
+# Print a file with its block brought up to date. Wording GNADD wrote is
+# replaced whole. Wording the user edited keeps their words and gets only the
+# new names. The preview and setup lines, a path such as skills/prime-gnadd/,
+# and all text outside the block pass through as they are.
+# This feeds a rewrite of the user's own file, so every stage is checked (set
+# -e is off inside a command substitution) and it runs in the C locale, where
+# a byte that is not valid UTF-8 cannot stop sed partway.
+conv_refreshed() ( # conv_refreshed <file>
+  export LC_ALL=C
+  local pair old new script=""
+  for pair in $OLD_NAMES; do
+    old="${pair%%:*}"; new="${pair##*:}"
+    script="${script}s#(^|[^A-Za-z0-9_./~:-])(/gnadd:|/?)${old}-gnadd(\$|[^A-Za-z0-9_/-])#\\1\\2gnadd ${new}\\3#g
+"
+  done
+  dir="$(mktemp -d)" || exit 1
+  trap 'rm -rf "${dir:?}"' EXIT # dir is not local: the trap runs after the locals are gone
+  awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" '
+    $0 == s && !done {on=1}
+    $0 == e && on {on=0; done=1}
+    {print ((on && !/^Preview launch:/ && index($0, k) != 1) ? "B" : "K") $0}' "$1" > "$dir/marked" || exit 1
+  sed -E "/^B/{
+s/^B//
+${script}b
+}
+s/^K//" "$dir/marked" > "$dir/renamed" || exit 1
+  conv_prose "$dir/renamed" > "$dir/prose" || exit 1
+  if [ "$(cat "$dir/prose")" != "$(conv_prose_v060)" ]; then
+    cat "$dir/renamed"
+    exit
+  fi
+  conventions_block "" > "$dir/block" || exit 1
+  conv_prose "$dir/block" > "$dir/prose" || exit 1
+  awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" -v prose="$dir/prose" '
+    $0 == s && !seen {print; seen=1; skip=1; while ((getline line < prose) > 0) print line; next}
+    skip && ($0 == e || /^Preview launch:/ || index($0, k) == 1) {skip=0}
+    !skip {print}' "$dir/renamed"
+)
+
+# awk ends every line with a newline, so compare with the file read the same way.
+conv_differs() { ! awk '{print}' "$2" | cmp -s - "$1"; } # conv_differs <refreshed> <file>
+
+# Bring an existing block up to date in place, and print a note about it. Fails,
+# with the file untouched, when the new text could not be made.
+conv_refresh() { # conv_refresh <file>
+  local f="$1" tmp text
+  if grep -q "^$CONV_START$(printf '\r')\$" "$f"; then
+    note "the GNADD block has Windows line endings (CRLF), so its wording was not updated; convert the file to LF, then rerun"
+    return 0
+  fi
+  if ! tr -d '\000' < "$f" | cmp -s - "$f"; then
+    note "the file holds a NUL byte, so the GNADD block's wording was not updated; remove it, then rerun"
+    return 0
+  fi
+  if ! conv_block_whole "$f"; then
+    ! conv_prose "$f" | grep -qE "$OLD_NAME_RE" || \
+      note "the GNADD block still uses old command names, but it has no end marker ($CONV_END), so it was left alone; add it, then rerun"
+    return 0
+  fi
+  tmp="$(mktemp)" || return 1
+  if ! conv_refreshed "$f" > "$tmp" || ! conv_block_whole "$tmp"; then rm -f "$tmp"; return 1; fi
+  if conv_differs "$tmp" "$f"; then
+    if [ -n "$(tail -c 1 "$f")" ]; then # the file had no final newline
+      text="$(cat "$tmp")" && printf '%s' "$text" > "$tmp" || { rm -f "$tmp"; return 1; }
+    fi
+    # Written in place so a symlink stays one. The caller holds a copy of the
+    # file and puts it back if this write stops partway.
+    cat "$tmp" > "$f" && cmp -s "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+    note "the GNADD block now uses the current command names; its preview and setup lines were kept"
+  fi
+  rm -f "$tmp"
+}
+
+old_names_in_block() { # true when conventions would bring the block up to date
+  local f tmp rc=1
+  f="$(conv_file_found)" || return 1
+  f="$(git rev-parse --show-toplevel)/$f"
+  conv_block_whole "$f" || return 1
+  tmp="$(mktemp)" || return 1
+  if conv_refreshed "$f" > "$tmp" && conv_differs "$tmp" "$f"; then rc=0; fi
+  rm -f "$tmp"
+  return "$rc"
+}
+
+old_names_report() { # every retired skill name left in the project's own text
+  local hits n
+  hits="$(cd "$(git rev-parse --show-toplevel)" && git grep --untracked -nIE -e "$OLD_NAME_RE" -- . \
+    ':(exclude,glob)**/*-gnadd/**' ':(exclude,glob)**/skills/gnadd/**' 2>/dev/null | cut -c1-200)" || true
+  [ -n "$hits" ] || return 0
+  # sed reads every line, so a long list cannot break the pipe
+  printf '%s\n' "$hits" | sed -n '1,20s/^/old_name=/p'
+  n="$(printf '%s\n' "$hits" | wc -l | tr -d ' ')"
+  [ "$n" -le 20 ] || note "$n lines name a retired skill; the first 20 are shown"
+  note "these lines name skills that are now steps of /gnadd (start-issue is start, commit is checkpoint, resolve-issue is ship, and init, vision and audit are setup); conventions left these lines as they are"
 }
 
 cmd_conventions() {
@@ -2112,6 +2245,7 @@ cmd_conventions() {
     esac
     shift
   done
+  export LC_ALL=C # the file is the user's, and may hold bytes that are not UTF-8
   git rev-parse --show-toplevel >/dev/null 2>&1 || die_state NO_REPO "not inside a git repository"
   local found=""; found="$(conv_file_found)" || true
   if [ -n "$name" ] && [ -n "$found" ] && [ "$name" != "$found" ]; then
@@ -2139,6 +2273,18 @@ cmd_conventions() {
       appended=1
       setup_line_exists "$f" && has_line=1
     else
+      tmp="$(mktemp)"; cp "$f" "$tmp"; cmp -s "$tmp" "$f"
+      msgs="$(conv_refresh "$f")" || \
+        { if ! cmp -s "$tmp" "$f"; then
+            cp "$tmp" "$f" && cmp -s "$tmp" "$f" || \
+              die_state CONV_REFRESH_FAILED "could not bring the GNADD block in $name up to date, and could not put the file back; a full copy of it is at $tmp"
+          fi
+          rm -f "$tmp"
+          die_state CONV_REFRESH_FAILED "could not bring the GNADD block in $name up to date; the file is as it was"; }
+      cmp -s "$tmp" "$f" || changed=1
+      rm -f "$tmp"
+      [ -z "$msgs" ] || msgs="$msgs
+"
       current="$(sed -n 's/^Preview launch: //p' "$f" | head -1)"
       if [ -n "$preview" ] && [ "$current" != "$preview" ]; then
         tmp="$(mktemp)"
@@ -2188,6 +2334,7 @@ $msgs"
   current="$(setup_command)"
   [ -z "$current" ] || say "setup=$current"
   init_report_uncommitted
+  old_names_report
 }
 
 # ---------------------------------------------------------------- dispatch

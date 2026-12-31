@@ -33,22 +33,30 @@ ask.
 ## No Loop Knowledge Lives Here
 
 This skill deliberately contains **no branch, commit, PR, or merge mechanics**.
-Each phase below is executed by loading the named sibling skill — installed
-alongside this one (e.g. `../start-issue-gnadd/SKILL.md` relative to this
+Each phase below is executed by loading the named step of the gnadd skill — installed
+alongside this one (e.g. `../gnadd/steps/start.md` relative to this
 skill's directory) — and following it faithfully, with only the specific gates
-listed below auto-approved. If a phase skill is missing, stop: tell the user to
-reinstall the GNADD skills per help-gnadd's Install & Update guidance
-(`npx skills update -y` in the scope used at install, or `scripts/sync.sh`
-for local-checkout installs). Do not reconstruct a phase from memory — an improvised loop is exactly what this design exists to
+listed below auto-approved. When a step says to read another file, such as
+`halts.md`, read it. If a step file is missing, stop: this skill needs the `gnadd`
+skill beside it. An update from v0.6.0 or earlier leaves it out, so give the
+user these steps: https://github.com/AlexHagemeister/gnadd/blob/main/CHANGELOG.md#upgrading-from-the-separate-skills
+Do not reconstruct a phase from memory — an improvised loop is exactly what this design exists to
 prevent, and the trace (below) will show the gap.
+
+## Read The Hub First
+
+Read `../gnadd/SKILL.md` before any phase. Its "True in every step" rules apply
+to the whole run, except at the gates approved below, and `<skill-dir>` in a step file means that folder, not this
+one. Typing `/yolo-gnadd` is the request, so its ask-first rule for steps does
+not apply.
 
 ## The Receipt
 
-Open the run by resetting the mechanics trace, using the bundled script in
-this skill's directory:
+Open the run by resetting the mechanics trace, using the script in the
+gnadd skill's directory (`../gnadd/` relative to this one):
 
 ```bash
-bash "<skill-dir>/gnadd.sh" trace reset
+bash "<gnadd skill-dir>/gnadd.sh" trace reset
 ```
 
 Every `gnadd.sh` subcommand any phase runs leaves a line in the trace. Half
@@ -56,7 +64,7 @@ of a run is `gh` the script never sees (PR create, checks, body edit, ready,
 issue edit), so after each `gh` call a phase makes, record it:
 
 ```bash
-bash "<skill-dir>/gnadd.sh" trace note gh <subcommand and flags>
+bash "<gnadd skill-dir>/gnadd.sh" trace note gh <subcommand and flags>
 ```
 
 The closing report includes `trace show` output verbatim. **Honesty rule:**
@@ -68,20 +76,20 @@ clean.
 ## Mode Selection
 
 - **Open issue number** → issue loop (phases 1–8).
-- **Trivial-change description** → quickfix flow: load `../quickfix-gnadd/SKILL.md`
+- **Trivial-change description** → quickfix flow: load `../gnadd/steps/quickfix.md`
   and follow it with its PR-approval gate auto-approved (that gate already
   authorizes the merge), creating its PR as a **draft**. Guard refusals and
   all `state=` halts remain hard stops. Before its merge step, run the CI
   gate (phase 5) and independent review (phase 6) against that PR; finalize
   the body (review record only — a quickfix has no acceptance criteria) and
-  mark it ready per phase 7, then return to `quickfix-gnadd`'s own CI-gated
+  mark it ready per phase 7, then return to `/gnadd quickfix`'s own CI-gated
   merge step and close with the report (phase 8).
 - Anything else (closed issue, ambiguous description, work that needs a spec)
-  → stop; route to `/new-issue-gnadd`. YOLO never invents scope.
+  → stop; route to `/gnadd new-issue`. YOLO never invents scope.
 
 ## Issue Loop
 
-**Phase 1 — Start.** Load and follow `../start-issue-gnadd/SKILL.md`.
+**Phase 1 — Start.** Load and follow `../gnadd/steps/start.md`.
 Auto-approved gate: plan approval (adopt the proposed plan as-is). All of its
 step-2 conversations (dirty tree, diverged main, branch switches) remain hard
 stops: those need a human. Two more of its gates: on a resume whose last
@@ -93,19 +101,19 @@ changes only on the user's word.
 **Phase 2 — Implement.** Do the work per that plan and the issue's acceptance
 criteria. If evidence emerges that the spec is wrong or the scope moved, stop
 and escalate. Do not improvise scope autonomously. YOLO runs without rounds:
-there is no one to try a preview or give feedback, so start-issue's round loop
-(step 7) collapses to one pass, its preview step (7.3) is dropped, and each
+there is no one to try a preview or give feedback, so start's round loop
+(step 6) collapses to one pass, its preview (6.3) is dropped, and each
 checkpoint's round comment is posted with `--no-feedback "yolo run"`. YOLO
 never runs `round feedback`, here or in phase 4, so that flag is always
 right. The one exception is feedback a human session already put on the
-record: then commit-gnadd's "already recorded means omit" applies and the
+record: then checkpoint's "already recorded" rule applies and the
 first checkpoint passes no feedback flag.
 
-**Phase 3 — Commit.** Load and follow `../commit-gnadd/SKILL.md`.
+**Phase 3 — Commit.** Load and follow `../gnadd/steps/checkpoint.md`.
 Auto-approved gate: staging confirmation (stage what the plan produced;
 flagged-file warnings — credentials, logs, scratch files — remain hard stops).
 
-**Phase 4 — Ship as draft.** Load and follow `../resolve-issue-gnadd/SKILL.md`
+**Phase 4 — Ship as draft.** Load and follow `../gnadd/steps/ship.md`
 through its verification, test, push, and PR-creation steps, stopping before
 its merge gate. Skip its `round feedback` call: no user words brought the
 run there. Auto-approved gate: PR-draft approval. One overlay: create
@@ -114,19 +122,19 @@ makes a premature merge impossible. The creation body is a working summary;
 the complete record lands in phase 7's single write. Draft status may also
 suppress bot reviewers (CodeRabbit skips drafts), and a bot check that
 reports green is not evidence that a review happened: phase 6 is the review.
-Any `state=` halt is a hard stop, as that skill specifies.
+Any `state=` halt is a hard stop, as that step specifies.
 
 **Phase 5 — CI gate.** Cheap signals before expensive ones: wait for the
 draft PR's checks with `gh pr checks <PR> --watch`, then read
-`gnadd.sh ship status <PR>` from the resolve-issue skill's directory.
+`gnadd.sh ship status <PR>` from the gnadd skill's directory.
 `checks=pass` → phase 6. `checks=pending` or `checks=not_started` → CI has
 not finished (or not reported yet). Wait with `gh pr checks <PR> --watch`
 and read `ship status` again. `checks=failed` → fix within the self-repair
 budget: fix, re-run the project tests, commit through phase 3 (so an issue
 fix gets its round comment), re-push, and wait for CI again. The re-push is
-`gnadd.sh ship push` from the resolve-issue skill's directory in the issue
+`gnadd.sh ship push` from the gnadd skill's directory in the issue
 loop (the same push its push step ran in phase 4, which handles an existing PR).
-In quickfix mode it is `gnadd.sh quickfix ship` from the quickfix skill's
+In quickfix mode it is `gnadd.sh quickfix ship` from the gnadd skill's
 directory, so the guard runs again on the grown diff, and a `TOO_BIG` or
 `PROTECTED_PATH` there is a hard stop. `checks=none` is a hard
 stop in YOLO: nothing automated verified the head, and `--no-check` is never
@@ -151,10 +159,10 @@ write under **## Autonomous review**.
 
 **Phase 7 — Finalize and merge.** In one write, update the PR body with the
 acceptance-criteria table and the **## Autonomous review** record, then mark
-the draft ready. Leave resolve-issue's "A human checked the PR against the
+the draft ready. Leave ship's "A human checked the PR against the
 goal before merge" checkbox unticked, with a note beside it pointing at the
 review record: no human checked this PR, and the body must say so. Resume
-`../resolve-issue-gnadd/SKILL.md` at its merge gate with the merge
+`../gnadd/steps/ship.md` at its merge gate with the merge
 confirmation auto-approved — **except**:
 
 - If the diff touches `bin/`, `scripts/`, `.github/`, or any `gnadd.sh` copy,
@@ -162,9 +170,9 @@ confirmation auto-approved — **except**:
   self-modify its own rails; everything through PR + review still runs.
 - CI newly red at this gate: back to phase 5 if self-repair budget remains,
   otherwise hard stop. `CONFLICTING` and every other `state=` halt: hard
-  stop, as that skill already specifies.
+  stop, as that step already specifies.
 
-After merge, complete that skill's record sync and cleanup. Its phase-close
+After merge, complete that step's record sync and cleanup. Its phase-close
 prompt is not YOLO's to answer: closing a phase is a human decision, so skip
 it and, if the milestone has no open issues left, say so in the report.
 
@@ -194,12 +202,12 @@ before the run ends, on the PR if one exists and on the issue otherwise,
 addressed to the person who invoked the run:
 
 ```bash
-bash "<skill-dir>/gnadd.sh" question ask --to <login> --on <PR or issue> --question "<one line>" --options "<the choices>" --recommend "<the one you would take, and why>"
+bash "<gnadd skill-dir>/gnadd.sh" question ask --to <login> --on <PR or issue> --question "<one line>" --options "<the choices>" --recommend "<the one you would take, and why>"
 ```
 
 The answer can then arrive in the thread while no session is running, and
-the next `/prime-gnadd` lists it as answered. If `question ask` halts
-(start-issue-gnadd step 7 names each state), put the question and the halt
+the next `/gnadd prime` lists it as answered. If `question ask` halts
+(`../gnadd/steps/questions.md` names each state), put the question and the halt
 in the closing report instead. `ASSIGN_FAILED` means the question is
 already posted: do not re-ask. Never work around a `state=` halt, never resolve conflicts
 autonomously, never `--no-check`, and never relax the guard or the protected

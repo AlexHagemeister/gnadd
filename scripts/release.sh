@@ -56,8 +56,8 @@ sed -i.bak -E "s/^VERSION=\"[^\"]*\"/VERSION=\"$VERSION\"/" bin/gnadd && rm bin/
 
 # 2. Repin the canonical guide URLs to the release tag (raw.githubusercontent
 #    resolves tag names directly). This is the only sanctioned way to move
-#    the pin (see help-gnadd / audit-gnadd / vision-gnadd).
-for f in skills/help-gnadd/SKILL.md skills/audit-gnadd/SKILL.md skills/vision-gnadd/SKILL.md; do
+#    the pin (see the help, setup-audit, and setup-vision files).
+for f in skills/gnadd/steps/help.md skills/gnadd/steps/setup-audit.md skills/gnadd/steps/setup-vision.md; do
   sed -i.bak -E \
     "s#raw\.githubusercontent\.com/AlexHagemeister/gnadd/[^/]+/GNADD\.md#raw.githubusercontent.com/AlexHagemeister/gnadd/$TAG/GNADD.md#g" \
     "$f" && rm "$f.bak"
@@ -73,11 +73,11 @@ echo "  1. review the diff (changelog + version stamp + repinned URLs + skill co
 echo "  2. land it through the full loop: the diff touches bin/ and the gnadd.sh copies,"
 echo "     so quickfix refuses it. Open a release issue, then move these changes onto"
 echo "     its branch (from a dirty main: gnadd start <N> <slug> --carry), commit"
-echo "     \"chore: release $TAG\", and ship it to a PR with /resolve-issue-gnadd"
+echo "     \"chore: release $TAG\", and ship it to a PR with /gnadd ship"
 echo "  3. after the PR merges to main:"
 echo "       git tag $TAG <merge-commit> && git push origin $TAG"
 echo "  4. publish the GitHub Release with the changelog entry as notes:"
 echo "       gh release create $TAG --title \"gnadd $TAG\" --notes \"<the [$VERSION] section of CHANGELOG.md>\""
-echo "  5. consumers refresh per help-gnadd's Install & Update: npx skills update -y"
+echo "  5. consumers refresh per /gnadd help's Install & Update: npx skills update -y"
 echo "     in the scope they installed with (-g or -p); local checkouts re-run scripts/sync.sh;"
 echo "     plugin installs: claude plugin marketplace update gnadd && claude plugin update gnadd@gnadd"

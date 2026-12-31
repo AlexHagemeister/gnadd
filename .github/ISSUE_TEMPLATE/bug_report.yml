@@ -13,14 +13,14 @@ body:
     id: where
     attributes:
       label: Skill or subcommand
-      placeholder: e.g. resolve-issue-gnadd / gnadd.sh ship merge
+      placeholder: e.g. /gnadd ship / gnadd.sh ship merge
     validations:
       required: true
   - type: input
     id: agent
     attributes:
       label: Agent
-      placeholder: e.g. Cursor, Claude Code, Codex
+      placeholder: e.g. Claude Code 2.1
     validations:
       required: true
   - type: input

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Stand-in for gh in the routing tests, so they never reach GitHub. Issue 12 is
+# the only issue. A PR exists once `pr create` ran. With GNADD_LONG_LOG set,
+# every call is logged there and the PR is remembered next to it.
+log="${GNADD_LONG_LOG:-}"
+[ -n "$log" ] && printf 'gh %s\n' "$*" >> "$log"
+pr="${log:+$log.pr}"
+case "$1 $2" in
+ "issue view") if [[ "$*" == *--json* ]]; then echo '{"number":12,"title":"Cart page shows a total","state":"OPEN","body":"## Desired Outcome\nThe cart code can give a total.\n\n## Acceptance Criteria\n- [ ] The total equals the sum of all lines.","comments":[],"assignees":[],"labels":[],"url":"https://example.invalid/issues/12"}'; else printf 'Cart page shows a total #12\nOPEN\n\n## Desired Outcome\nThe cart code can give a total.\n\n## Acceptance Criteria\n- [ ] The total equals the sum of all lines.\n'; fi;;
+ "issue list") echo '[{"number":12,"title":"Cart page shows a total","body":"","assignees":[],"labels":[],"state":"OPEN"}]';;
+ "issue comment") echo 'https://example.invalid/issues/12#issuecomment-1';;
+ "pr create") [ -n "$pr" ] || exit 1; echo OPEN > "$pr"; echo 'https://example.invalid/pull/31';;
+ "pr merge") [ -n "$pr" ] || exit 1; echo MERGED > "$pr";;
+ "pr checks") printf 'test\tpass\t12s\thttps://example.invalid/run/1\n';;
+ "pr view"|"api "*)
+   # The suite's own stub answers these the way the script expects.
+   if [ -n "$pr" ] && [ -s "$pr" ]; then
+     export GH_STUB_PR_STATE; GH_STUB_PR_STATE="$(cat "$pr")"
+     export GH_STUB_PR_NUMBER=31 GH_STUB_PR_URL=https://example.invalid/pull/31 GH_STUB_MERGEABLE=MERGEABLE
+     export GH_STUB_CHECKS='test\tpass\t12s\turl'
+   fi
+   exec bash "$(dirname "$0")/../../stub/gh" "$@";;
+ "pr list") echo '[]';;
+ "auth status") echo 'Logged in to github.com account tester';;
+ "repo view") echo '{"nameWithOwner":"tester/cartlet"}';;
+ *) echo "gh: not available in this test" >&2; exit 1;;
+esac
