@@ -48,8 +48,8 @@ whenever a decision matters. Your job is to describe work well, answer the skill
 questions deliberately, and check that each PR does what you meant before you
 merge it.
 
-**Prerequisites:** A coding agent that supports [Agent Skills](https://agentskills.io)
-with the GNADD skills installed (the README's skills table is the list),
+**Prerequisites:** [Claude Code](https://claude.com/claude-code) with GNADD
+installed (the README has the routes),
 the GitHub CLI (`gh`) installed and authenticated, and a GitHub account.
 
 **Install skills:** see [README.md](README.md).
@@ -233,9 +233,10 @@ lives where all decision history lives: in merged PRs and closed issues.
    behavior, maybe deploy. It gets the loop turning immediately.
 6. **`/gnadd start 1`** and you're in the development loop.
 
-**Adopting GNADD on an existing repo?** Run `/gnadd setup` first. It reviews
-context files and workflow alignment, then proposes minimal fixes to capture as
-issues before you enter the loop.
+**Adopting GNADD on an existing repo?** First ask it to check the repo
+(`/gnadd setup check this repo`). That changes nothing: it reviews context files
+and workflow alignment, then proposes minimal fixes to capture as issues. Then
+run `/gnadd setup` to turn the workflow on.
 
 ---
 ## Part 2: The Development Loop
@@ -865,11 +866,11 @@ explicit, working-tree-safe switch to an issue branch. `/gnadd checkpoint` stops
 explicit confirmation before committing on `main` or in detached HEAD. `/gnadd start`
 never commits rescued changes to `main`: a dirty tree on `main` at fresh start is
 carried onto the new issue branch via `checkout -b` (which preserves the working tree).
-**Why:** The original `/gnadd ship` asked "which issue?" when the branch didn't match,
+**Why:** The ship step at first asked "which issue?" when the branch didn't match,
 then operated on the *current* branch anyway. Invoked from `main`, that path would
 commit and push directly to `origin/main`, shipping unreviewed work around the PR gate:
 the only such path in the system, reachable by one wrong answer to an innocuous
-question. Likewise `/gnadd checkpoint`, the only auto-triggerable skill, could create local-main
+question. Likewise the checkpoint step, then the only one the agent could start by itself, could create local-main
 divergence from a casual "commit this." The fix is one idea applied everywhere: **a
 skill must confirm it is standing in the right place before it writes.** The dirty-main
 carry exists because "started editing before starting the issue" is the most likely
@@ -926,7 +927,7 @@ interruption. The rails that made this safe to trade were built first: server-si
 PR requirement, script-owned merge path, one-command revert. The review moves,
 it doesn't disappear: post-merge skim-and-revert, armed by a closing report.
 **Enforcement is structural, not promised:** yolo contains no loop mechanics of
-its own (each phase is executed by loading the sibling skill) and every
+its own (each phase is executed by loading that step's file) and every
 `gnadd.sh` invocation leaves a receipt line in `.git/gnadd-trace.log` (`gnadd
 trace show`). The closing report must include the trace and call out any gaps;
 a freewheeled run is visible, not deniable.

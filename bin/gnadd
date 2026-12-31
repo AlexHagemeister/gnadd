@@ -2135,61 +2135,93 @@ a trivial one. Project intent lives in `VISION.md` when present.
 PROSE
 }
 
-# Bring an existing block up to date in place. Wording GNADD wrote is replaced
-# whole. Wording the user edited keeps their words and gets only the new names.
-# The preview and setup lines, a path such as skills/prime-gnadd/, and all text
-# outside the block are left alone. Prints a note when it changed something.
-conv_refresh() { # conv_refresh <file>
-  local f="$1" tmp fresh pair old new script=""
-  if ! conv_block_whole "$f"; then
-    ! conv_prose "$f" | grep -qE "$OLD_NAME_RE" || \
-      note "the GNADD block still uses old command names, but it has no end marker ($CONV_END), so it was left alone; add it, then rerun"
-    return 0
-  fi
+# Print a file with its block brought up to date. Wording GNADD wrote is
+# replaced whole. Wording the user edited keeps their words and gets only the
+# new names. The preview and setup lines, a path such as skills/prime-gnadd/,
+# and all text outside the block pass through as they are.
+# This feeds a rewrite of the user's own file, so every stage is checked (set
+# -e is off inside a command substitution) and it runs in the C locale, where
+# a byte that is not valid UTF-8 cannot stop sed partway.
+conv_refreshed() ( # conv_refreshed <file>
+  export LC_ALL=C
+  local pair old new script=""
   for pair in $OLD_NAMES; do
     old="${pair%%:*}"; new="${pair##*:}"
     script="${script}s#(^|[^A-Za-z0-9_./~:-])(/gnadd:|/?)${old}-gnadd(\$|[^A-Za-z0-9_/-])#\\1\\2gnadd ${new}\\3#g
 "
   done
-  tmp="$(mktemp)"; fresh="$(mktemp)"
+  dir="$(mktemp -d)" || exit 1
+  trap 'rm -rf "${dir:?}"' EXIT # dir is not local: the trap runs after the locals are gone
   awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" '
     $0 == s && !done {on=1}
     $0 == e && on {on=0; done=1}
-    {print ((on && !/^Preview launch:/ && index($0, k) != 1) ? "B" : "K") $0}' "$f" \
-    | sed -E "/^B/{
+    {print ((on && !/^Preview launch:/ && index($0, k) != 1) ? "B" : "K") $0}' "$1" > "$dir/marked" || exit 1
+  sed -E "/^B/{
 s/^B//
 ${script}b
 }
-s/^K//" > "$tmp"
-  if [ "$(conv_prose "$tmp")" = "$(conv_prose_v060)" ]; then
-    conventions_block "" > "$fresh"
-    conv_prose "$fresh" > "$fresh.prose"
-    awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" -v prose="$fresh.prose" '
-      $0 == s && !seen {print; seen=1; skip=1; while ((getline line < prose) > 0) print line; next}
-      skip && ($0 == e || /^Preview launch:/ || index($0, k) == 1) {skip=0}
-      !skip {print}' "$tmp" > "$fresh"
-    cat "$fresh" > "$tmp"
-    rm -f "$fresh.prose"
+s/^K//" "$dir/marked" > "$dir/renamed" || exit 1
+  conv_prose "$dir/renamed" > "$dir/prose" || exit 1
+  if [ "$(cat "$dir/prose")" != "$(conv_prose_v060)" ]; then
+    cat "$dir/renamed"
+    exit
   fi
-  if ! cmp -s "$tmp" "$f"; then
-    cat "$tmp" > "$f"
+  conventions_block "" > "$dir/block" || exit 1
+  conv_prose "$dir/block" > "$dir/prose" || exit 1
+  awk -v s="$CONV_START" -v e="$CONV_END" -v k="$CONV_SETUP_KEY" -v prose="$dir/prose" '
+    $0 == s && !seen {print; seen=1; skip=1; while ((getline line < prose) > 0) print line; next}
+    skip && ($0 == e || /^Preview launch:/ || index($0, k) == 1) {skip=0}
+    !skip {print}' "$dir/renamed"
+)
+
+# awk ends every line with a newline, so compare with the file read the same way.
+conv_differs() { ! awk '{print}' "$2" | cmp -s - "$1"; } # conv_differs <refreshed> <file>
+
+# Bring an existing block up to date in place, and print a note about it. Fails,
+# with the file untouched, when the new text could not be made.
+conv_refresh() { # conv_refresh <file>
+  local f="$1" tmp
+  if grep -q "$(printf '\r')\$" "$f" && ! conv_block_whole "$f"; then
+    note "the GNADD block has Windows line endings (CRLF), so it was left alone; convert the file to LF, then rerun"
+    return 0
+  fi
+  if ! conv_block_whole "$f"; then
+    ! conv_prose "$f" | grep -qE "$OLD_NAME_RE" || \
+      note "the GNADD block still uses old command names, but it has no end marker ($CONV_END), so it was left alone; add it, then rerun"
+    return 0
+  fi
+  tmp="$(mktemp)" || return 1
+  if ! conv_refreshed "$f" > "$tmp" || ! conv_block_whole "$tmp"; then rm -f "$tmp"; return 1; fi
+  if conv_differs "$tmp" "$f"; then
+    if [ -n "$(tail -c 1 "$f")" ]; then # the file had no final newline
+      printf '%s' "$(cat "$tmp")" > "$tmp.end" && mv "$tmp.end" "$tmp" || return 1
+    fi
+    cat "$tmp" > "$f" || return 1
     note "the GNADD block now uses the current command names; its preview and setup lines were kept"
   fi
-  rm -f "$tmp" "$fresh"
+  rm -f "$tmp"
 }
 
-old_names_in_block() { # true when the block names a retired skill
-  local f; f="$(git rev-parse --show-toplevel)/$(conv_file_found)" || return 1
-  conv_prose "$f" | grep -qE "$OLD_NAME_RE"
+old_names_in_block() { # true when conventions would bring the block up to date
+  local f tmp rc=1
+  f="$(conv_file_found)" || return 1
+  f="$(git rev-parse --show-toplevel)/$f"
+  conv_block_whole "$f" || return 1
+  tmp="$(mktemp)" || return 1
+  if conv_refreshed "$f" > "$tmp" && conv_differs "$tmp" "$f"; then rc=0; fi
+  rm -f "$tmp"
+  return "$rc"
 }
 
 old_names_report() { # every retired skill name left in the project's own text
-  local hits
+  local hits n
   hits="$(cd "$(git rev-parse --show-toplevel)" && git grep --untracked -nIE -e "$OLD_NAME_RE" -- . \
     ':(exclude,glob)**/*-gnadd/**' ':(exclude,glob)**/skills/gnadd/**' 2>/dev/null | cut -c1-200)" || true
   [ -n "$hits" ] || return 0
-  printf '%s\n' "$hits" | head -20 | sed 's/^/old_name=/'
-  [ "$(printf '%s\n' "$hits" | wc -l)" -le 20 ] || note "more than 20 lines name a retired skill; the first 20 are shown"
+  # sed reads every line, so a long list cannot break the pipe
+  printf '%s\n' "$hits" | sed -n '1,20s/^/old_name=/p'
+  n="$(printf '%s\n' "$hits" | wc -l | tr -d ' ')"
+  [ "$n" -le 20 ] || note "$n lines name a retired skill; the first 20 are shown"
   note "these lines name skills that are now steps of /gnadd (start-issue is start, commit is checkpoint, resolve-issue is ship, and init, vision and audit are setup); conventions left these lines as they are"
 }
 
@@ -2207,6 +2239,7 @@ cmd_conventions() {
     esac
     shift
   done
+  export LC_ALL=C # the file is the user's, and may hold bytes that are not UTF-8
   git rev-parse --show-toplevel >/dev/null 2>&1 || die_state NO_REPO "not inside a git repository"
   local found=""; found="$(conv_file_found)" || true
   if [ -n "$name" ] && [ -n "$found" ] && [ "$name" != "$found" ]; then
@@ -2235,7 +2268,8 @@ cmd_conventions() {
       setup_line_exists "$f" && has_line=1
     else
       tmp="$(mktemp)"; cp "$f" "$tmp"
-      msgs="$(conv_refresh "$f")"
+      msgs="$(conv_refresh "$f")" || \
+        { rm -f "$tmp"; die_state CONV_REFRESH_FAILED "could not bring the GNADD block in $name up to date; the file was left as it was"; }
       cmp -s "$tmp" "$f" || changed=1
       rm -f "$tmp"
       [ -z "$msgs" ] || msgs="$msgs

@@ -3039,6 +3039,74 @@ expect_contains "has no end marker"
 cmp -s before AGENTS.md && ok || fail "a block with no end marker was changed"
 fi
 
+# The refresh rewrites the user's own file, so nothing outside the block may
+# ever be lost, whatever the bytes and whatever fails.
+if t conventions_refresh_keeps_bytes_that_are_not_utf8; then setup_repo
+{ old_block "npm run dev"; printf '\ncaf\351 rules\nlast line\n'; } > CLAUDE.md
+OUT="$(LC_ALL=en_US.UTF-8 "$GNADD" conventions --preview "npm run dev" --setup none 2>&1)"; ST=$?
+expect_status 0 "$ST"
+expect_contains "conventions=updated"
+expect_not_contains "unbound"
+[ "$(tail -n 2 CLAUDE.md | LC_ALL=C od -An -c)" = "$(printf 'caf\351 rules\nlast line\n' | LC_ALL=C od -An -c)" ] && ok || fail "text after the block was changed"
+grep -q 'gnadd` skill' CLAUDE.md && ok || fail "the block was not refreshed"
+cp CLAUDE.md before
+OUT="$(LC_ALL=en_US.UTF-8 "$GNADD" conventions 2>&1)"
+expect_contains "conventions=unchanged"
+cmp -s before CLAUDE.md && ok || fail "a current block was rewritten"
+fi
+
+if t conventions_refresh_failure_leaves_the_file; then setup_repo
+{ old_block "npm run dev"; printf 'mine\n'; } > AGENTS.md
+cp AGENTS.md before
+mkdir fake
+printf '#!/bin/sh\n[ "$1" = -E ] && { echo partial; exit 1; }\nexec %s "$@"\n' "$(command -v sed)" > fake/sed
+chmod +x fake/sed
+OUT="$(PATH="$PWD/fake:$PATH" "$GNADD" conventions 2>&1)"; ST=$?
+expect_status 2 "$ST"
+expect_contains "state=CONV_REFRESH_FAILED"
+cmp -s before AGENTS.md && ok || fail "a failed refresh changed the file"
+fi
+
+if t conventions_refresh_and_the_final_newline; then setup_repo
+run conventions --preview "npm run dev"
+printf '\nno newline at the end' >> AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_contains "conventions=unchanged"
+cmp -s before AGENTS.md && ok || fail "a current file was changed"
+{ old_block "npm run dev"; printf 'no newline at the end'; } > AGENTS.md
+run conventions
+expect_contains "conventions=updated"
+[ "$(tail -c 1 AGENTS.md)" = "d" ] && ok || fail "a final newline was added"
+fi
+
+if t conventions_state_flags_only_what_a_rerun_fixes; then setup_repo
+printf '<!-- gnadd:conventions -->\nSee .claude/skills/prime-gnadd/SKILL.md\nPreview launch: x\n<!-- /gnadd:conventions -->\n' > AGENTS.md
+run state --no-fetch
+expect_not_contains "conventions=old_names"
+printf '<!-- gnadd:conventions -->\nOurs\nPreview launch: x\nthen /prime-gnadd\n<!-- /gnadd:conventions -->\n' > AGENTS.md
+run state --no-fetch
+expect_contains "conventions=old_names"
+fi
+
+if t conventions_refresh_says_why_it_skips_crlf; then setup_repo
+old_block "npm run dev" | sed "s/\$/$(printf '\r')/" > AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_status 0 "$ST"
+expect_contains "Windows line endings"
+cmp -s before AGENTS.md && ok || fail "a CRLF block was changed"
+fi
+
+if t conventions_old_name_list_is_capped; then setup_repo
+i=0; while [ $i -lt 6000 ]; do echo "run /prime-gnadd first, then carry on with the rest of the day"; i=$((i+1)); done > notes.md
+run conventions
+expect_status 0 "$ST"
+[ "$(printf '%s\n' "$OUT" | grep -c '^old_name=')" = "20" ] && ok || fail "the list was not capped at 20"
+expect_contains "6000 lines name a retired skill"
+expect_contains "now steps of /gnadd"
+fi
+
 if t conventions_lists_old_names_in_other_files; then setup_repo
 mkdir -p docs .claude/skills/prime-gnadd
 printf 'run /commit-gnadd often, never /yolo-gnadd\n' > docs/how.md

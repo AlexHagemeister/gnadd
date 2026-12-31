@@ -8,8 +8,11 @@ Get a project onto GNADD and keep it there. Three jobs, usually once each:
 - **Check how well a repo follows the workflow:** read
   [setup-audit.md](setup-audit.md) and follow that instead.
 
-If the user names none, look first: no GNADD block in `CLAUDE.md` or
-`AGENTS.md` means this page. Otherwise ask which.
+If the user names none, run `gnadd.sh state`. `conventions=old_names` means
+the repo's GNADD block is from an older version: refresh it with this page.
+Otherwise ask which, and say that this page changes the repo's GitHub settings
+while the check changes nothing. For a repo with history and no GNADD block in
+`CLAUDE.md` or `AGENTS.md`, suggest the check first.
 
 What this page sets up: GitHub enforces the rules itself (squash-only merges,
 a PR required on `main`, no force pushes), and a short block in the
@@ -72,7 +75,8 @@ bash "<skill-dir>/gnadd.sh" conventions --preview "<confirmed>" --setup "<confir
 Leave out `--preview` if there is none. The script picks `CLAUDE.md` or
 `AGENTS.md` and touches only its own block. `--file` chooses the other one.
 `CONV_FILE_CONFLICT` means the block is already in the other file: tell the
-user, and rerun without `--file` or let them move it.
+user, and rerun without `--file` or let them move it. `CONV_REFRESH_FAILED`
+means the file was left as it was: report it and stop.
 
 A block from an older GNADD gets the current command names. Each `old_name=`
 line is the project's own text that still names a retired skill. Show the user
@@ -101,8 +105,9 @@ bash "<skill-dir>/gnadd.sh" cleanup <PR> quickfix/gnadd-init
 - `CHECK_FAILED`: stop. The user decides.
 - `INIT_LAND_FOREIGN_FILES`: other changes are in the tree. Ask how to handle
   them, then rerun.
-- `NOT_ON_MAIN`: the files were written in this folder. Say where they are, and
-  rerun from the folder that holds `main`.
+- `NOT_ON_MAIN`: stop. The files were written in this folder: say where they
+  are. Rerunning steps 2, 4, and 5 from the folder that holds `main` is safe,
+  and the copies left here are the user's to remove.
 - `PUSH_FAILED`: the commit is on `quickfix/gnadd-init`. Once access is fixed,
   run `ship push`, create the PR, and carry on from `ship merge`.
 

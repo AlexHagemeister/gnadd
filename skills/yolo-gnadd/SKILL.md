@@ -46,7 +46,7 @@ prevent, and the trace (below) will show the gap.
 ## Read The Hub First
 
 Read `../gnadd/SKILL.md` before any phase. Its "True in every step" rules apply
-to the whole run, and `<skill-dir>` in a step file means that folder, not this
+to the whole run, except at the gates approved below, and `<skill-dir>` in a step file means that folder, not this
 one. Typing `/yolo-gnadd` is the request, so its ask-first rule for steps does
 not apply.
 

@@ -1,7 +1,7 @@
 # Start
 
-Set up work on an issue, agree a plan, then build in rounds. Write no code
-until the user approves the plan.
+Set up work on an issue, agree a plan, then build in rounds. Change no files
+and do not explore the code in depth until the user approves the plan.
 
 ## 1. Find the issue
 
@@ -65,7 +65,7 @@ be built, and add a dated comment saying why, whose first line is exactly
 ## 5. Propose a plan, then stop
 
 **New branch:** a few ordered steps that lead from the criteria to done. The
-issue is enough to plan from. Do not explore the code in depth yet.
+issue is enough to plan from.
 
 **Resumed branch:** read the record first:
 
@@ -82,7 +82,7 @@ feedback. Did you try it?") and record the answer with `round feedback`. If
 `rounds=0`, say the branch has code but no round trail.
 
 Ask whether the plan is right, whether you misread the intent, or whether they
-want another approach. **Wait for a clear go-ahead before you write code.**
+want another approach. **Wait for a clear go-ahead before you change any file.**
 
 ## 6. Build in rounds
 

@@ -17,10 +17,12 @@ For v0.6.0 and earlier. Use the route you installed with. Each one leaves two
 skills, `gnadd` and `yolo-gnadd`. Start a new Claude Code session afterwards.
 
 **Skills CLI, global.** `npx skills update` keeps the old skills and does not
-add the new one, so remove and add:
+add the new one, so remove and add (`yolo-gnadd` comes back in its new
+version). If you installed from a fork, use your username in the second
+command:
 
 ```bash
-npx skills remove -g -y prime-gnadd new-issue-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd init-gnadd vision-gnadd audit-gnadd help-gnadd
+npx skills remove -g -y prime-gnadd new-issue-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd init-gnadd vision-gnadd audit-gnadd help-gnadd yolo-gnadd
 npx skills add AlexHagemeister/gnadd -g -a claude-code --copy -y
 ```
 
@@ -38,8 +40,8 @@ claude plugin update gnadd@gnadd
 ```
 
 **Then, once in each project that uses GNADD,** run `/gnadd setup`. It replaces
-the old names in the project's GNADD block, keeps your preview and setup lines,
-and lists any old names elsewhere in the repo for you to decide on.
+the old names in the project's GNADD block through a small PR, keeps your
+preview and setup lines, and lists any old names elsewhere in the repo for you to decide on.
 
 | Before | Now |
 |---|---|
