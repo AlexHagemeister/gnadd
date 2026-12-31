@@ -8,8 +8,8 @@ from collections import Counter, OrderedDict
 OLD = {'prime': 'prime-gnadd', 'new-issue': 'new-issue-gnadd', 'start': 'start-issue-gnadd',
        'commit': 'commit-gnadd', 'ship': 'resolve-issue-gnadd', 'quickfix': 'quickfix-gnadd',
        'setup:init': 'init-gnadd', 'setup:vision': 'vision-gnadd', 'setup:audit': 'audit-gnadd', 'help': 'help-gnadd'}
-NEW = {'commit': ['checkpoint'], 'setup:init': ['init', 'setup'], 'setup:vision': ['vision', 'setup'],
-       'setup:audit': ['audit', 'setup'], 'help': ['HUB']}
+NEW = {'commit': ['checkpoint'], 'setup:init': ['setup'], 'setup:vision': ['setup-vision'],
+       'setup:audit': ['setup-audit'], 'help': ['HUB', 'help']}
 
 def opened(seq):
     out = []

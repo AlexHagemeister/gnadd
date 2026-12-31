@@ -3086,6 +3086,11 @@ if t skill_file_refs_exist; then CURRENT=skill_file_refs_exist
 HUB="$ROOT/skills/gnadd/SKILL.md"
 for f in "$ROOT"/skills/gnadd/steps/*.md; do
   step="$(basename "$f" .md)"
+  # Not steps: files a step opens when it needs them.
+  case "$step" in halts|questions|setup-*)
+    grep -qF "($step.md)" "$ROOT"/skills/gnadd/steps/*.md && ok || fail "no step links steps/$step.md"
+    continue ;;
+  esac
   grep -qF "| \`$step\` | [steps/$step.md](steps/$step.md) |" "$HUB" && ok || fail "steps/$step.md is missing from the hub's table"
   grep "^argument-hint:" "$HUB" | grep -qE "[^a-z-]$step[^a-z-]" && ok || fail "step $step is missing from argument-hint"
 done
@@ -3094,6 +3099,13 @@ for p in $(grep -oE '\(steps/[a-z-]+\.md\)' "$HUB" | tr -d '()'); do
 done
 for p in $(grep -oE '\.\./gnadd/[a-z/-]+\.md' "$ROOT/skills/yolo-gnadd/SKILL.md" | sort -u); do
   [ -f "$ROOT/skills/yolo-gnadd/$p" ] && ok || fail "yolo-gnadd loads $p, which does not exist"
+done
+# Every halt the script can print is explained somewhere in the skill.
+for st in $(grep -oE "die_state [A-Z_]+" "$ROOT/bin/gnadd" | cut -d' ' -f2 | sort -u); do
+  grep -rqF "$st" "$ROOT/skills/gnadd/SKILL.md" "$ROOT/skills/gnadd/steps" && ok || fail "state=$st is not explained in any step file"
+done
+for p in $(grep -ohE '\]\([a-z-]+\.md\)' "$ROOT"/skills/gnadd/steps/*.md | tr -d ']()' | sort -u); do
+  [ -f "$ROOT/skills/gnadd/steps/$p" ] && ok || fail "a step links $p, which does not exist"
 done
 DESC="$(awk '/^description:/{f=1;next} /^[a-z-]+:/{f=0} f' "$HUB" | tr -s ' \n' ' ')"
 [ "${#DESC}" -le 1024 ] && ok || fail "the gnadd description is ${#DESC} characters, over the skill spec's 1024"
@@ -3113,6 +3125,7 @@ if t docs_name_every_skill; then CURRENT=docs_name_every_skill
 # step on disk must be in it, and no doc may name a step or skill that is gone.
 for f in "$ROOT"/skills/gnadd/steps/*.md; do
   step="$(basename "$f" .md)"
+  case "$step" in halts|questions|setup-*) continue ;; esac
   if grep -qF "| \`$step\` |" "$ROOT/README.md"; then ok
   else fail "step $step is missing from the README table"; fi
 done

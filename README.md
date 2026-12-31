@@ -75,7 +75,7 @@ Two other common models, for contrast:
 
 ## What a session looks like
 
-**Starting a project.** Create the repo on GitHub, then run `/gnadd init`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells any agent the repo runs GNADD and how to launch a preview of the app. Then run `/gnadd vision`: talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
+**Starting a project.** Create the repo on GitHub, then run `/gnadd setup`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells any agent the repo runs GNADD and how to launch a preview of the app. Then run `/gnadd setup`: talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
 
 **Every session after that.** Start with `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
 
@@ -123,10 +123,8 @@ Two pieces sit alongside the cycle:
 | Step | Invocation | Does |
 |---|---|---|
 | `help` | `/gnadd help`, or automatically when a question is workflow-shaped | Orients the agent on the GNADD model, the file rule, and which skill handles what |
-| `audit` | `/gnadd audit` | Read-only review of an existing repo's context files and workflow habits, with proposed fixes to capture as issues |
-| `init` | `/gnadd init` | Once per repo: turns on the server-side rails and writes the conventions file with the preview launch line. Safe to rerun |
-| `vision` | `/gnadd vision` | Writes or revises `VISION.md` through an interview, in your words |
-| `prime` | `/gnadd prime` | Start of every session: fetches from GitHub and reports project shape, branch state, phase, open issues, PRs, and warnings |
+| `setup` | `/gnadd setup` | Once per repo: turns on the server-side rails and writes the conventions block. Also writes or revises `VISION.md` through an interview, and reviews an existing repo against the workflow |
+| `prime` | `/gnadd prime` | Before picking up or planning work: fetches from GitHub and reports project shape, branch state, phase, open issues, PRs, and warnings |
 | `new-issue` | `/gnadd new-issue` | Interviews you into a behavioral issue with acceptance criteria, attached to the open phase and linked to the related issues you confirm |
 | `start` | `/gnadd start <N>` | Branches off `main`, loads the spec, proposes a plan, then runs the build, try, feedback rounds |
 | `checkpoint` | `/gnadd checkpoint`, or "commit this" | Stages and commits a checkpoint, and posts the round comment on the issue |
@@ -160,7 +158,7 @@ To do it by hand instead, run the commands under the route you want below, then 
 2. Ask the user one question: which install route, skills CLI, Claude Code plugin, or fork and customize. Do not pick for them. For the skills CLI route, also ask which agent they use if you cannot tell from the environment. For the fork route, ask for their GitHub username.
 3. Run the install commands under that route below, exactly as written, with the user's substitutions.
 4. Confirm the install by listing the installed skills (the skills CLI prints them, the plugin manager shows them under `/plugin`) and tell the user to start their next session with `/gnadd prime` (or `/gnadd:gnadd prime` for the plugin route).
-5. If the current directory is a git repo with a GitHub remote, offer `/gnadd init` (see [Per-project setup](#per-project-setup)). Do not run it unasked.
+5. If the current directory is a git repo with a GitHub remote, offer `/gnadd setup` (see [Per-project setup](#per-project-setup)). Do not run it unasked.
 
 ### Route 1: Skills CLI (any agent)
 
@@ -228,7 +226,7 @@ If you make a change you think belongs upstream, [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Per-project setup
 
-Once per repo, run `/gnadd init`. To apply the rails alone, without the skill:
+Once per repo, run `/gnadd setup`. To apply the rails alone, without the skill:
 
 ```bash
 bash <path-to-installed-prime-skill>/gnadd.sh init        # add --ci for a test workflow stub
@@ -270,4 +268,4 @@ Refresh your local install after changes:
 
 It installs to Cursor and Claude Code by default. Override the agent list with a space-separated `AGENTS` variable ([supported agents](https://github.com/vercel-labs/skills#supported-agents)): `AGENTS="cursor" ./scripts/sync.sh`.
 
-Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in `/gnadd help`, `/gnadd audit`, and `/gnadd vision` to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.
+Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in `/gnadd help`, `/gnadd setup`, and `/gnadd setup` to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.

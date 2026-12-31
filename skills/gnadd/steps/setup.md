@@ -1,0 +1,107 @@
+# Setup
+
+Get a project onto GNADD and keep it there. Three jobs, usually once each:
+
+- **Turn on the workflow** in a repo, or refresh it: this page.
+- **Write or revise `VISION.md`:** read [setup-vision.md](setup-vision.md)
+  and follow that instead.
+- **Check how well a repo follows the workflow:** read
+  [setup-audit.md](setup-audit.md) and follow that instead.
+
+If the user names none, look first: no GNADD block in `CLAUDE.md` or
+`AGENTS.md` means this page. Otherwise ask which.
+
+What this page sets up: GitHub enforces the rules itself (squash-only merges,
+a PR required on `main`, no force pushes), and a short block in the
+conventions file tells every agent the repo runs GNADD and how to preview it.
+A rerun changes only what differs. Any `state=` not explained here: read
+[halts.md](halts.md) and settle it with the user.
+
+## 1. Confirm the repo is on GitHub
+
+```bash
+gh repo view --json nameWithOwner --jq .nameWithOwner
+```
+
+If this fails, stop and say so. Point to `gh repo create` and
+`git remote add origin`. Creating the repo is the user's step.
+
+Run everything here on `main`, in the folder that holds `main`.
+
+## 2. Turn on the rails
+
+```bash
+bash "<skill-dir>/gnadd.sh" init
+```
+
+Add `--ci` if the user wants a small GitHub Actions test workflow, and
+`--strict` if they want no admin bypass. Say which rails changed and which
+already held.
+
+- `merge_policy=failed`: relay the script's note about repo Settings.
+- `ruleset=failed`: `main` is not protected. If `ruleset_error=` says to
+  upgrade or make the repo public, the user chooses: make it public, upgrade,
+  or go on without the server guard. Otherwise show the line and relay the
+  note.
+- `GH_UNAUTHENTICATED` or `NO_REPO`: stop and settle it with the user.
+
+## 3. Ask how to preview and prepare it
+
+Look for an obvious preview command before asking:
+
+```bash
+test -f package.json && grep -E '"(dev|start|preview)"' package.json
+test -f Makefile && grep -E '^(dev|run|serve|preview):' Makefile
+ls .claude/launch.json 2>/dev/null
+test -f README.md && grep -nE 'localhost:[0-9]+|(npm|pnpm|yarn|bun) (run )?(dev|start|serve|preview)|make (run|dev|serve)|http\.server|runserver|cargo run|go run' README.md
+```
+
+- **Preview:** propose what you found and ask the user to confirm it, or ask
+  "How do you start a preview of this? A command, or a URL." "None yet" is
+  fine. Never guess silently: later sessions run this line.
+- **Fresh worktrees:** ask what one command makes a new worktree runnable, with
+  a proposal if there is an obvious one. "None" is fine. Anything longer than
+  one simple command belongs in a project script.
+
+## 4. Write the block
+
+```bash
+bash "<skill-dir>/gnadd.sh" conventions --preview "<confirmed>" --setup "<confirmed, or none>"
+```
+
+Leave out `--preview` if there is none. The script picks `CLAUDE.md` or
+`AGENTS.md` and touches only its own block. `--file` chooses the other one.
+`CONV_FILE_CONFLICT` means the block is already in the other file: tell the
+user, and rerun without `--file` or let them move it.
+
+## 5. Land the files
+
+```bash
+bash "<skill-dir>/gnadd.sh" init land
+```
+
+This commits only setup's own files on a branch, pushes, and opens a PR. Then:
+
+```bash
+gh pr checks <PR> --watch
+bash "<skill-dir>/gnadd.sh" ship merge <PR>
+bash "<skill-dir>/gnadd.sh" sync-main
+bash "<skill-dir>/gnadd.sh" cleanup <PR> quickfix/gnadd-init
+```
+
+- `landed=none`: already on `main`. Skip to the report.
+- `NO_CHECKS`: say nothing automated checked it. Rerun with `--no-check` only
+  with the user's go-ahead.
+- `CHECK_FAILED`: stop. The user decides.
+- `INIT_LAND_FOREIGN_FILES`: other changes are in the tree. Ask how to handle
+  them, then rerun.
+- `NOT_ON_MAIN`: the files were written in this folder. Say where they are, and
+  rerun from the folder that holds `main`.
+- `PUSH_FAILED`: the commit is on `quickfix/gnadd-init`. Once access is fixed,
+  run `ship push`, create the PR, and carry on from `ship merge`.
+
+## 6. Report
+
+Two lists. **Done:** each rail, the block and its preview line, and the PR.
+**Still yours:** anything uncommitted, CI if not added, and `VISION.md` or the
+first issue. Offer those two. Do not start either unasked.

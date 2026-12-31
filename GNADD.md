@@ -21,7 +21,7 @@ skill wins** and this doc should be corrected.
 | **Skills** | `skills/<name>/SKILL.md` in this repo | Judgment and conversation: the gates, questions, and interpretation around the script | The agent, with the maintainer |
 | **Skills (installed)** | Agent skills dir via `npx skills add`, or the Claude Code plugin cache via `claude plugin install` | Runtime copy your agent loads (script travels inside each skill) | Install once, then refresh per install path. GitHub installs: `npx skills update` in the matching scope. Local-checkout installs: `scripts/sync.sh`. Plugin installs: `claude plugin marketplace update gnadd`, then `claude plugin update gnadd@gnadd` (see /gnadd help's Install & Update) |
 | **This doc** | `GNADD.md` in this repo | The model, the rationale, and how to drive it | The agent, with the maintainer |
-| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/gnadd init` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/gnadd init` (once per repo, safe to rerun) |
+| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/gnadd setup` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/gnadd setup` (once per repo, safe to rerun) |
 
 **Distribution channel:** `main` is the channel for both install paths. The
 skills CLI installs from the default branch and cannot pin tags, and the
@@ -154,7 +154,7 @@ interview with you. The words are yours, confirmed by you, whoever types them.
 Nothing enters Core that you have not confirmed as true no matter what gets
 built.
 
-**How the loop uses it.** `/gnadd vision` writes and revises the file through
+**How the loop uses it.** `/gnadd setup` writes and revises the file through
 the interview. `/gnadd prime` reports that VISION.md is present and
 summarizes Core. `/gnadd new-issue` offers to cite the invariant an issue
 serves. Neither is required: a project without VISION.md works exactly as
@@ -195,7 +195,7 @@ lives where all decision history lives: in merged PRs and closed issues.
 
 1. **Create the repo on GitHub first.** Remote, `main` branch, `gh` authenticated.
    The workflow assumes GitHub exists from minute one, so there's no offline phase.
-2. **Run `/gnadd init`.** It turns on the server-side rails and writes the
+2. **Run `/gnadd setup`.** It turns on the server-side rails and writes the
    conventions file. The rails (`gnadd.sh init` underneath; add `--ci` for a
    minimal test workflow) make GitHub itself enforce the two most important
    invariants, not anyone's discipline: merges are squash-only with the PR body
@@ -215,7 +215,7 @@ lives where all decision history lives: in merged PRs and closed issues.
    in a project script that CI also runs, so it fails loudly when it goes
    stale. Init's own files reach `main` the way every change does: the skill
    lands them through a PR (`gnadd.sh init land`), never a direct commit.
-3. **Write `VISION.md` in conversation with `/gnadd vision`.** Brain-dump the
+3. **Write `VISION.md` in conversation with `/gnadd setup`.** Brain-dump the
    idea to the agent and let it write the document in the shape above, in your
    words, confirmed by you. It closes by offering to open the first phase (see
    "Where the higher-order requirements live"). The README is run instructions
@@ -233,7 +233,7 @@ lives where all decision history lives: in merged PRs and closed issues.
    behavior, maybe deploy. It gets the loop turning immediately.
 6. **`/gnadd start 1`** and you're in the development loop.
 
-**Adopting GNADD on an existing repo?** Run `/gnadd audit` first. It reviews
+**Adopting GNADD on an existing repo?** Run `/gnadd setup` first. It reviews
 context files and workflow alignment, then proposes minimal fixes to capture as
 issues before you enter the loop.
 
@@ -244,7 +244,7 @@ Every piece of work moves through the same five commands. With several issues
 in flight, each one moves through them in its own folder (see "Two issues at
 once" below).
 
-### 1. `/gnadd prime`: start every session here
+### 1. `/gnadd prime`: start here when you pick up work
 
 Read-only and always safe. It fetches the latest from GitHub and reports: what the
 project looks like, what branch you're on, the open phase if there is one, open
@@ -452,7 +452,7 @@ linked folders exist, `state` also prints `worktrees=N` and one
 
 **The `Worktree setup:` line.** A `Worktree setup: <command>` line in the
 conventions file (`CLAUDE.md` or `AGENTS.md`) says how to make a fresh
-folder runnable, and `/gnadd init` offers to write it. `start` runs it once, the first time an issue starts in a
+folder runnable, and `/gnadd setup` offers to write it. `start` runs it once, the first time an issue starts in a
 fresh linked folder, and prints `setup=ran`. A failure halts with
 `state=SETUP_FAILED` before any code is written, and the next `start` in
 that folder retries it. `quickfix start` does not run it. With no line,
@@ -617,8 +617,8 @@ The skills table in [README.md](README.md) is the one list: every skill, how
 it is invoked, and what it does. Each skill's source is `skills/<name>/SKILL.md`.
 What the table does not say: the operational skills (the ones that touch git)
 run their mechanics through the bundled `gnadd.sh` script, never improvised
-commands. `/gnadd vision` sits before the loop and touches no git. `/gnadd help`
-provides lightweight workflow orientation, and `/gnadd audit` reviews alignment
+commands. `/gnadd setup` sits before the loop and touches no git. `/gnadd help`
+provides lightweight workflow orientation, and `/gnadd setup` reviews alignment
 when adopting or realigning a repo. Every skill can be invoked by name, and
 most also let the agent pick them up unprompted when a request matches (for
 example `/gnadd checkpoint` on "commit this" or `/gnadd help` on a workflow-shaped

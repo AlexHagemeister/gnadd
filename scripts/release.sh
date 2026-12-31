@@ -56,8 +56,8 @@ sed -i.bak -E "s/^VERSION=\"[^\"]*\"/VERSION=\"$VERSION\"/" bin/gnadd && rm bin/
 
 # 2. Repin the canonical guide URLs to the release tag (raw.githubusercontent
 #    resolves tag names directly). This is the only sanctioned way to move
-#    the pin (see /gnadd help / /gnadd audit / /gnadd vision).
-for f in skills/gnadd/steps/help.md skills/gnadd/steps/audit.md skills/gnadd/steps/vision.md; do
+#    the pin (see the help, setup-audit, and setup-vision files).
+for f in skills/gnadd/steps/help.md skills/gnadd/steps/setup-audit.md skills/gnadd/steps/setup-vision.md; do
   sed -i.bak -E \
     "s#raw\.githubusercontent\.com/AlexHagemeister/gnadd/[^/]+/GNADD\.md#raw.githubusercontent.com/AlexHagemeister/gnadd/$TAG/GNADD.md#g" \
     "$f" && rm "$f.bak"

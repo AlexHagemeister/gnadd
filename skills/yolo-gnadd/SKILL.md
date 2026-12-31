@@ -36,11 +36,17 @@ This skill deliberately contains **no branch, commit, PR, or merge mechanics**.
 Each phase below is executed by loading the named step of the gnadd skill — installed
 alongside this one (e.g. `../gnadd/steps/start.md` relative to this
 skill's directory) — and following it faithfully, with only the specific gates
-listed below auto-approved. If a step file is missing, stop: tell the user to
-reinstall the GNADD skills per /gnadd help's Install & Update guidance
-(`npx skills update -y` in the scope used at install, or `scripts/sync.sh`
-for local-checkout installs). Do not reconstruct a phase from memory — an improvised loop is exactly what this design exists to
+listed below auto-approved. When a step says to read another file, such as
+`halts.md`, read it. If a step file is missing, stop and tell
+the user to reinstall GNADD (`../gnadd/steps/help.md`, Install and update). Do not reconstruct a phase from memory — an improvised loop is exactly what this design exists to
 prevent, and the trace (below) will show the gap.
+
+## Read The Hub First
+
+Read `../gnadd/SKILL.md` before any phase. Its "True in every step" rules apply
+to the whole run, and `<skill-dir>` in a step file means that folder, not this
+one. Typing `/yolo-gnadd` is the request, so its ask-first rule for steps does
+not apply.
 
 ## The Receipt
 
@@ -93,12 +99,12 @@ changes only on the user's word.
 **Phase 2 — Implement.** Do the work per that plan and the issue's acceptance
 criteria. If evidence emerges that the spec is wrong or the scope moved, stop
 and escalate. Do not improvise scope autonomously. YOLO runs without rounds:
-there is no one to try a preview or give feedback, so start-issue's round loop
-(step 7) collapses to one pass, its preview step (7.3) is dropped, and each
+there is no one to try a preview or give feedback, so start's round loop
+(step 6) collapses to one pass, its preview (6.3) is dropped, and each
 checkpoint's round comment is posted with `--no-feedback "yolo run"`. YOLO
 never runs `round feedback`, here or in phase 4, so that flag is always
 right. The one exception is feedback a human session already put on the
-record: then /gnadd checkpoint's "already recorded means omit" applies and the
+record: then checkpoint's "already recorded" rule applies and the
 first checkpoint passes no feedback flag.
 
 **Phase 3 — Commit.** Load and follow `../gnadd/steps/checkpoint.md`.
@@ -151,7 +157,7 @@ write under **## Autonomous review**.
 
 **Phase 7 — Finalize and merge.** In one write, update the PR body with the
 acceptance-criteria table and the **## Autonomous review** record, then mark
-the draft ready. Leave resolve-issue's "A human checked the PR against the
+the draft ready. Leave ship's "A human checked the PR against the
 goal before merge" checkbox unticked, with a note beside it pointing at the
 review record: no human checked this PR, and the body must say so. Resume
 `../gnadd/steps/ship.md` at its merge gate with the merge
@@ -199,7 +205,7 @@ bash "<gnadd skill-dir>/gnadd.sh" question ask --to <login> --on <PR or issue> -
 
 The answer can then arrive in the thread while no session is running, and
 the next `/gnadd prime` lists it as answered. If `question ask` halts
-(/gnadd start step 7 names each state), put the question and the halt
+(`../gnadd/steps/questions.md` names each state), put the question and the halt
 in the closing report instead. `ASSIGN_FAILED` means the question is
 already posted: do not re-ask. Never work around a `state=` halt, never resolve conflicts
 autonomously, never `--no-check`, and never relax the guard or the protected

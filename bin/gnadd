@@ -972,7 +972,7 @@ cmd_quickfix_guard() {
   file_count="$(printf '%s' "$files" | grep -c . || true)"
 
   # A newly added VISION.md is exempt from the line budget: it is the intent
-  # document /gnadd vision writes, touches no code, and any real one is longer
+  # document /gnadd setup writes, touches no code, and any real one is longer
   # than the budget. Editing an existing VISION.md stays under the budget.
   local exempt=""
   if { git diff --name-status "$base...HEAD" 2>/dev/null; git diff --name-status HEAD 2>/dev/null; } | grep -qE '^A[[:space:]]+VISION\.md$'; then
@@ -2088,9 +2088,13 @@ $CONV_START
 
 This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
 branches, PRs, and git history are the sole system of record. No task files,
-no progress notes. Start every session with \`/gnadd prime\`. Every change
-lands through an issue, a branch, and a PR, or through \`/gnadd quickfix\` for
-a trivial one. Project intent lives in \`VISION.md\` when present.
+no progress notes. Every change lands through an issue, a branch, and a PR, or
+through \`/gnadd quickfix\` for a trivial one.
+
+Use the \`gnadd\` skill for issues, branches, commits, and PRs, even for a bare
+"commit this". Do not do them with plain git or gh. Run \`/gnadd prime\` before
+picking up or planning work, not to answer a question. Project intent lives in
+\`VISION.md\` when present.
 
 Preview launch: ${1:-$CONV_PLACEHOLDER}
 ${2:+Worktree setup: $2
