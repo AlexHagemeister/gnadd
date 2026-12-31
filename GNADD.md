@@ -195,7 +195,7 @@ lives where all decision history lives: in merged PRs and closed issues.
 
 1. **Create the repo on GitHub first.** Remote, `main` branch, `gh` authenticated.
    The workflow assumes GitHub exists from minute one, so there's no offline phase.
-2. **Run `/gnadd setup`.** It turns on the server-side rails and writes the
+2. **Ask `/gnadd setup` to turn on the workflow.** It turns on the server-side rails and writes the
    conventions file. The rails (`gnadd.sh init` underneath; add `--ci` for a
    minimal test workflow) make GitHub itself enforce the two most important
    invariants, not anyone's discipline: merges are squash-only with the PR body
@@ -236,7 +236,7 @@ lives where all decision history lives: in merged PRs and closed issues.
 **Adopting GNADD on an existing repo?** First ask it to check the repo
 (`/gnadd setup check this repo`). That changes nothing: it reviews context files
 and workflow alignment, then proposes minimal fixes to capture as issues. Then
-run `/gnadd setup` to turn the workflow on.
+ask `/gnadd setup` to turn on the workflow.
 
 ---
 ## Part 2: The Development Loop

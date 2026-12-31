@@ -33,6 +33,9 @@ Run everything here on `main`, in the folder that holds `main`.
 
 ## 2. Turn on the rails
 
+Say first that this sets squash-only merges and the rules on `main`, and puts
+them back if someone has loosened them since.
+
 ```bash
 bash "<skill-dir>/gnadd.sh" init
 ```
@@ -76,7 +79,8 @@ Leave out `--preview` if there is none. The script picks `CLAUDE.md` or
 `AGENTS.md` and touches only its own block. `--file` chooses the other one.
 `CONV_FILE_CONFLICT` means the block is already in the other file: tell the
 user, and rerun without `--file` or let them move it. `CONV_REFRESH_FAILED`
-means the file was left as it was: report it and stop.
+means the update failed: relay the message, which says where the text is, and
+stop.
 
 A block from an older GNADD gets the current command names. Each `old_name=`
 line is the project's own text that still names a retired skill. Show the user

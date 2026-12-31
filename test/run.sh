@@ -3030,6 +3030,7 @@ fi
 
 if t conventions_refresh_needs_the_end_marker; then setup_repo
 { old_block "npm run dev" | sed '$d'; printf 'my own text about /prime-gnadd\n'; } > AGENTS.md
+printf 'a line from Windows\r\n' >> AGENTS.md
 cp AGENTS.md before
 run conventions
 expect_status 0 "$ST"
@@ -3065,6 +3066,28 @@ OUT="$(PATH="$PWD/fake:$PATH" "$GNADD" conventions 2>&1)"; ST=$?
 expect_status 2 "$ST"
 expect_contains "state=CONV_REFRESH_FAILED"
 cmp -s before AGENTS.md && ok || fail "a failed refresh changed the file"
+fi
+
+if t conventions_refresh_puts_the_file_back_when_the_write_fails; then setup_repo
+{ old_block "npm run dev"; printf 'mine\n'; } > AGENTS.md
+cp AGENTS.md before
+mkdir fake
+# the write back is the only cat of a lone mktemp file: let it write a little, then fail
+printf '#!/bin/sh\ncase "$1" in */renamed|*/prose|"") exec %s "$@" ;; esac\necho partial; exit 1\n' "$(command -v cat)" > fake/cat
+chmod +x fake/cat
+OUT="$(PATH="$PWD/fake:$PATH" "$GNADD" conventions 2>&1)"; ST=$?
+expect_status 2 "$ST"
+expect_contains "the file is as it was"
+cmp -s before AGENTS.md && ok || fail "a failed write lost the user's text"
+fi
+
+if t conventions_refresh_skips_a_file_with_nul; then setup_repo
+{ old_block "npm run dev"; printf 'keep\000this\n'; } > AGENTS.md
+cp AGENTS.md before
+run conventions
+expect_status 0 "$ST"
+expect_contains "NUL byte"
+cmp -s before AGENTS.md && ok || fail "a file with a NUL byte was changed"
 fi
 
 if t conventions_refresh_and_the_final_newline; then setup_repo

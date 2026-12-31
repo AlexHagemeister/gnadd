@@ -2180,9 +2180,13 @@ conv_differs() { ! awk '{print}' "$2" | cmp -s - "$1"; } # conv_differs <refresh
 # Bring an existing block up to date in place, and print a note about it. Fails,
 # with the file untouched, when the new text could not be made.
 conv_refresh() { # conv_refresh <file>
-  local f="$1" tmp
-  if grep -q "$(printf '\r')\$" "$f" && ! conv_block_whole "$f"; then
-    note "the GNADD block has Windows line endings (CRLF), so it was left alone; convert the file to LF, then rerun"
+  local f="$1" tmp text
+  if grep -q "^$CONV_START$(printf '\r')\$" "$f"; then
+    note "the GNADD block has Windows line endings (CRLF), so its wording was not updated; convert the file to LF, then rerun"
+    return 0
+  fi
+  if ! tr -d '\000' < "$f" | cmp -s - "$f"; then
+    note "the file holds a NUL byte, so the GNADD block's wording was not updated; remove it, then rerun"
     return 0
   fi
   if ! conv_block_whole "$f"; then
@@ -2194,9 +2198,11 @@ conv_refresh() { # conv_refresh <file>
   if ! conv_refreshed "$f" > "$tmp" || ! conv_block_whole "$tmp"; then rm -f "$tmp"; return 1; fi
   if conv_differs "$tmp" "$f"; then
     if [ -n "$(tail -c 1 "$f")" ]; then # the file had no final newline
-      printf '%s' "$(cat "$tmp")" > "$tmp.end" && mv "$tmp.end" "$tmp" || return 1
+      text="$(cat "$tmp")" && printf '%s' "$text" > "$tmp" || { rm -f "$tmp"; return 1; }
     fi
-    cat "$tmp" > "$f" || return 1
+    # Written in place so a symlink stays one. The caller holds a copy of the
+    # file and puts it back if this write stops partway.
+    cat "$tmp" > "$f" && cmp -s "$tmp" "$f" || { rm -f "$tmp"; return 1; }
     note "the GNADD block now uses the current command names; its preview and setup lines were kept"
   fi
   rm -f "$tmp"
@@ -2267,9 +2273,14 @@ cmd_conventions() {
       appended=1
       setup_line_exists "$f" && has_line=1
     else
-      tmp="$(mktemp)"; cp "$f" "$tmp"
+      tmp="$(mktemp)"; cp "$f" "$tmp"; cmp -s "$tmp" "$f"
       msgs="$(conv_refresh "$f")" || \
-        { rm -f "$tmp"; die_state CONV_REFRESH_FAILED "could not bring the GNADD block in $name up to date; the file was left as it was"; }
+        { if ! cmp -s "$tmp" "$f"; then
+            cp "$tmp" "$f" && cmp -s "$tmp" "$f" || \
+              die_state CONV_REFRESH_FAILED "could not bring the GNADD block in $name up to date, and could not put the file back; a full copy of it is at $tmp"
+          fi
+          rm -f "$tmp"
+          die_state CONV_REFRESH_FAILED "could not bring the GNADD block in $name up to date; the file is as it was"; }
       cmp -s "$tmp" "$f" || changed=1
       rm -f "$tmp"
       [ -z "$msgs" ] || msgs="$msgs

@@ -75,7 +75,7 @@ Two other common models, for contrast:
 
 ## What a session looks like
 
-**Starting a project.** Create the repo on GitHub, then run `/gnadd setup`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells the agent the repo runs GNADD and how to launch a preview of the app. Then ask it to write the vision (`/gnadd setup` covers that too): talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
+**Starting a project.** Create the repo on GitHub, then ask `/gnadd setup` to turn on the workflow. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells the agent the repo runs GNADD and how to launch a preview of the app. Then ask it to write the vision (`/gnadd setup` covers that too): talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
 
 **Picking up work after that.** Run `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
 
@@ -224,7 +224,7 @@ If you make a change you think belongs upstream, [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Per-project setup
 
-Once per repo, run `/gnadd setup`. Rerunning it is safe. In a repo set up before GNADD was one skill, a rerun replaces the old command names in the GNADD block and lists any it finds elsewhere. To apply the rails alone, without the skill:
+Once per repo, ask `/gnadd setup` to turn on the workflow. Rerunning it is safe. In a repo set up before GNADD was one skill, a rerun replaces the old command names in the GNADD block and lists any it finds elsewhere. To apply the rails alone, without the skill:
 
 ```bash
 bash <skill-folder>/gnadd.sh init        # add --ci for a test workflow stub
