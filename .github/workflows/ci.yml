@@ -9,12 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Skill copies in sync with bin/gnadd
+      - name: Skill copy in sync with bin/gnadd
         run: |
-          for skill in prime-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd yolo-gnadd init-gnadd; do
-            diff "bin/gnadd" "skills/$skill/gnadd.sh" \
-              || { echo "skills/$skill/gnadd.sh drifted — run scripts/build.sh"; exit 1; }
-          done
+          diff bin/gnadd skills/gnadd/gnadd.sh \
+            || { echo "skills/gnadd/gnadd.sh drifted, run scripts/build.sh"; exit 1; }
       - name: Test suite
         run: bash test/run.sh
       # The suite above runs the same script as its lint case, but reports a

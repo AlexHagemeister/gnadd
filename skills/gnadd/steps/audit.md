@@ -1,15 +1,3 @@
----
-name: audit-gnadd
-description: >-
-  Read-only GNADD alignment audit: load workflow principles, scrutinize context
-  files for describe-vs-track violations, perform a shallow git/workflow check,
-  and return a severity-grouped report with minimal proposed fixes. Nudges
-  /new-issue-gnadd for remediation slices; never edits files or creates issues. Use
-  when the user asks to audit GNADD alignment, review workflow hygiene, check
-  project context files, or find describe-vs-track violations.
-disable-model-invocation: false
----
-
 # GNADD Audit
 
 Review a repository against GNADD workflow principles and propose a minimal set
@@ -18,7 +6,7 @@ or delete files; do not auto-create GitHub issues.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked with `/audit-gnadd`, stop before running commands or reading repo context. Briefly explain why a GNADD audit appears useful and ask: "Run `/audit-gnadd` now?" Proceed only after confirmation.
+If this step was auto-selected from context rather than explicitly invoked with `/gnadd audit`, stop before running commands or reading repo context. Briefly explain why a GNADD audit appears useful and ask: "Run `/gnadd audit` now?" Proceed only after confirmation.
 
 ## GNADD Invariants
 
@@ -26,11 +14,11 @@ If this skill was auto-selected from context rather than explicitly invoked with
   and commits — not in markdown files.
 - Context-file scrutiny is the primary audit dimension; git/workflow checks are
   secondary alignment signals.
-- The audit complements `prime-gnadd` (live snapshot) — it does not replace session
+- The audit complements `/gnadd prime` (live snapshot) — it does not replace session
   orientation or duplicate its narrative output.
-- Proposed fixes are slices for the user to capture via `/new-issue-gnadd`; the agent
+- Proposed fixes are slices for the user to capture via `/gnadd new-issue`; the agent
   never files issues autonomously.
-- For broader workflow rationale, use `help-gnadd`.
+- For broader workflow rationale, use `/gnadd help`.
 
 ## Purpose
 
@@ -42,7 +30,7 @@ Build a structured report covering:
 - Context files that violate or risk violating the describe-vs-track rule
 - Shallow git/workflow misalignment (orphaned branches, diverged `main`, stashes)
 - Whether GNADD skills appear installed
-- Minimal proposed fixes, each mappable to one `/new-issue-gnadd`
+- Minimal proposed fixes, each mappable to one `/gnadd new-issue`
 
 Do not read source code, schemas, tests, or dependencies. Do not perform deep
 commit archaeology.
@@ -53,9 +41,9 @@ commit archaeology.
 
 Before inspecting the repo, load GNADD file-hygiene and workflow principles:
 
-1. Use the describe-vs-track rule from `help-gnadd` if already in context.
+1. Use the describe-vs-track rule from `/gnadd help` if already in context.
 2. Fetch Part 1 of the canonical guide from this pinned URL (same pin as
-   `help-gnadd` — do not use `main`):
+   `/gnadd help` — do not use `main`):
 
    https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.6.0/GNADD.md
 
@@ -121,7 +109,7 @@ Determine whether GNADD skills appear available to the agent:
 ls .agents/skills/ .claude/skills/ ~/.claude/skills/ 2>/dev/null
 ```
 
-Look for `help-gnadd`, `prime-gnadd`, `new-issue-gnadd`, or similar GNADD skill names in any of the three (project-local skills CLI, project-local Claude Code, global Claude Code).
+Look for the `gnadd` skill in any of the three (project-local skills CLI, project-local Claude Code, global Claude Code).
 Optionally try `npx skills list 2>/dev/null` if the skills CLI is available.
 
 If undetectable or absent, report as **Info** — not a blocker. Include the
@@ -132,7 +120,7 @@ npx skills add AlexHagemeister/gnadd -g -a <agent> --copy -y
 ```
 
 (`-g` installs globally — omit it for a project-local install, and update
-later in whichever scope was chosen; see help-gnadd's Install & Update.)
+later in whichever scope was chosen; see /gnadd help's Install & Update.)
 
 The file and git audit still runs regardless.
 
@@ -161,7 +149,7 @@ gh pr list --state open 2>/dev/null
 ```
 
 `git fetch --prune` updates remote-tracking refs only — read-only, same as
-`prime-gnadd`. If no remote is configured, note it and continue with local signals.
+`/gnadd prime`. If no remote is configured, note it and continue with local signals.
 
 Interpret for **alignment only** — do not produce a session-orientation
 narrative:
@@ -174,15 +162,15 @@ narrative:
 | Branch `issue-<N>/*` with no open issue #N | Warning | Orphaned issue branch |
 | Open issue #N with no branch and no recent merged PR | Info | Issue may be unstarted |
 | Active WIP branch matching none of `issue-<N>/<slug>`, `quickfix/<slug>` (both on-loop names), or `rescue/<desc>` (next row) | Warning | Off-loop branch naming |
-| Branch `rescue/<desc>` | Warning | A doctor rescue awaiting the user's decision: land it as an issue branch (`start --from`), or discard it (`drop`), as help-gnadd's Core Model describes |
+| Branch `rescue/<desc>` | Warning | A doctor rescue awaiting the user's decision: land it as an issue branch (`start --from`), or discard it (`drop`), as /gnadd help's Core Model describes |
 | Open PR with no issue reference in title/body | Warning | Weak issue linkage |
 | `phase status` reports more than one open milestone | Warning | The phase rule wants exactly one; the rest need a verdict |
 | `phase status` reports `phase=none` with open issues | Info | Work is not attached to a phase (fine for a small repo, worth naming on a GNADD-shaped one) |
 
-Read the phase layer through prime's copy of the script (this skill does not bundle it):
+Read the phase layer through the script:
 
 ```bash
-bash "<prime-gnadd skill-dir>/gnadd.sh" phase status
+bash "<skill-dir>/gnadd.sh" phase status
 ```
 
 Do **not** review individual commits, run blame, or lint commit messages.
@@ -194,7 +182,7 @@ branch names (`issue-<N>/...`).
 
 For every Violation and Warning, propose **one concrete minimal fix** — not a
 broad rewrite plan. Group related fixes into **proposed issue slices** the user
-can capture separately via `/new-issue-gnadd`.
+can capture separately via `/gnadd new-issue`.
 
 Examples:
 
@@ -211,8 +199,8 @@ Examples:
 - GNADD skills not detected → "Install GNADD skills globally per README."
 - Diverged local `main` → "Resolve main divergence before starting new issue
   work — the sanctioned path is `gnadd.sh doctor --rescue-main <name>` (bundled
-  with the `prime-gnadd` skill), which is lossless and never resets."
-- No branch ruleset / merge policy on the repo → "Run `/init-gnadd` once to
+  with the gnadd skill), which is lossless and never resets."
+- No branch ruleset / merge policy on the repo → "Run `/gnadd init` once to
   enforce squash-only merges and PR-required main at the server, write the
   conventions file, and land init's own files."
 
@@ -261,7 +249,7 @@ issue with no branch yet, `main` behind origin).
 <detected / not detected / undetermined + install note if needed>
 
 ## Proposed Fixes
-1. <minimal fix mappable to one /new-issue-gnadd>
+1. <minimal fix mappable to one /gnadd new-issue>
 2. ...
 
 ## Already Aligned
@@ -282,15 +270,15 @@ user what's missing first.
 **Infer one primary suggestion** from findings, plus at least one alternative
 when ambiguous:
 
-1. **Violations present** → nudge `/new-issue-gnadd` for the highest-severity fix;
+1. **Violations present** → nudge `/gnadd new-issue` for the highest-severity fix;
    offer capturing the full proposed-fix list as separate issues.
 2. **Warnings only, no violations** → nudge confirming which warnings are
-   intentional before filing issues; offer `/new-issue-gnadd` for any the user wants
+   intentional before filing issues; offer `/gnadd new-issue` for any the user wants
    to act on.
-3. **Clean audit** → nudge `/prime-gnadd` for ongoing session work, or `/new-issue-gnadd`
+3. **Clean audit** → nudge `/gnadd prime` for ongoing session work, or `/gnadd new-issue`
    if new work is ready to capture.
 4. **GNADD skills not detected on a repo being adopted** → nudge installing
-   skills first, then re-running `/audit-gnadd` after remediation issues are
+   skills first, then re-running `/gnadd audit` after remediation issues are
    filed.
 
 Keep it to a sentence or two with invitational options. Do not restate the full

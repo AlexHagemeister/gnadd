@@ -1,22 +1,10 @@
----
-name: start-issue-gnadd
-description: >-
-  Set up work on a GitHub issue using the bundled gnadd script and gh: identify
-  the issue, protect any in-progress work, resume or create the issue branch,
-  load the issue spec, propose an implementation plan, and wait for user
-  approval before coding. Use when the user wants to begin or resume work from
-  an open GitHub issue, switch into issue work, or turn an issue into an
-  implementation session.
-disable-model-invocation: false
----
-
 # Start Issue
 
 Set up a working session for a GitHub issue. Do not start coding until the plan is approved.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked with `/start-issue-gnadd`, stop before running git or GitHub commands. Briefly explain why starting issue work appears useful and ask: "Run `/start-issue-gnadd` now?" Proceed only after confirmation.
+If this step was auto-selected from context rather than explicitly invoked with `/gnadd start`, stop before running git or GitHub commands. Briefly explain why starting issue work appears useful and ask: "Run `/gnadd start` now?" Proceed only after confirmation.
 
 ## GNADD Invariants
 
@@ -24,11 +12,11 @@ If this skill was auto-selected from context rather than explicitly invoked with
 - A real commit is preferred over a stash because commits are visible and recoverable.
 - Never create local-main divergence while rescuing work; carry dirty `main` changes onto a fresh issue branch when the user confirms that path.
 - The issue is the contract for the work session; propose a plan and get approval before implementation.
-- For broader workflow or file-hygiene guidance, use `help-gnadd`.
+- For broader workflow or file-hygiene guidance, use `/gnadd help`.
 
 ## Mechanics
 
-All branch mechanics run through the bundled script — `gnadd.sh` in this skill's directory. It enforces the invariants deterministically: working-tree protection before any checkout, fast-forward-only syncs onto `main`, and a hard stop on the dangerous divergence direction. When it exits with `state=<NAME>`, that is a **human decision point** — have the conversation below, never work around the script with raw git. If the script is missing, stop and tell the user to reinstall the GNADD skills per help-gnadd's Install & Update guidance (`npx skills update -y` in the scope used at install, or `scripts/sync.sh` for local-checkout installs).
+All branch mechanics run through the bundled script — `gnadd.sh` in the gnadd skill's directory. It enforces the invariants deterministically: working-tree protection before any checkout, fast-forward-only syncs onto `main`, and a hard stop on the dangerous divergence direction. When it exits with `state=<NAME>`, that is a **human decision point** — have the conversation below, never work around the script with raw git. If the script is missing, stop and tell the user to reinstall the GNADD skills per /gnadd help's Install & Update guidance (`npx skills update -y` in the scope used at install, or `scripts/sync.sh` for local-checkout installs).
 
 ## 1. Identify The Issue
 
@@ -63,7 +51,7 @@ Two situations need a conversation **before** touching branches:
 
 **Dirty working tree** (`tree=dirty`) — the script will refuse to switch branches on it, by design. Ask the user how to handle it:
 
-- **On an issue branch or other work branch:** offer — commit it to the current branch (**preferred**: a real commit is visible, recoverable, and survives sessions), stash it (only on explicit request; note that a stash is invisible and easy to forget), or abort. For the commit path, follow the `commit-gnadd` skill's conventions (conventional message, `Re #<M>` if on `issue-<M>/*`).
+- **On an issue branch or other work branch:** offer — commit it to the current branch (**preferred**: a real commit is visible, recoverable, and survives sessions), stash it (only on explicit request; note that a stash is invisible and easy to forget), or abort. For the commit path, follow the `/gnadd checkpoint` step's conventions (conventional message, `Re #<M>` if on `issue-<M>/*`).
 - **On `main`, no branch for this issue yet:** the correct rescue is carrying the changes onto the new issue branch — this is the "started editing before starting the issue" case, and it is lossless by construction. Confirm with the user, then use `--carry` in step 3. Never commit the changes to `main`.
 - **On `main`, issue branch already exists:** carrying changes across a real checkout can conflict. Offer an explicit, supervised stash-carry — `git stash push -u`, check out the branch, `git stash pop`, report the result — or abort. If the pop conflicts, stop immediately and report; do not resolve it autonomously.
 - **Detached HEAD, such as a parked linked folder (`parked=true`):** there is no branch to commit to, and `--carry` refuses (it rescues only a dirty `main`). Offer the same supervised stash-carry, with `start <N> <slug>` as the checkout step, or abort. The same stop applies if the pop conflicts.
@@ -140,7 +128,7 @@ Read the issue title and body. Present a brief working-spec summary:
 
 - **Problem:** Observable problem or missing behavior.
 - **Desired outcome:** Behavioral target state.
-- **Acceptance criteria:** List them if present — these are the definition of done you'll be building toward and that `resolve-issue-gnadd` will check against.
+- **Acceptance criteria:** List them if present — these are the definition of done you'll be building toward and that `/gnadd ship` will check against.
 - **Constraints / Non-goals:** Mention if present — boundaries to respect.
 - **Subtasks:** Include only if the issue has them.
 
@@ -190,14 +178,14 @@ Work on the issue branch proceeds in rounds, not in a straight line to the PR. A
 Each round:
 
 1. **Implement one slice** of the approved plan. Stay aligned with the plan and the acceptance criteria. Pause for direction if new evidence changes scope or approach.
-2. **Checkpoint it** with the `commit-gnadd` skill's conventions (`Re #<N>` in the body). Its round-comment step records what changed on the issue, and the previous round's feedback too unless 7.4 already recorded it, so nothing lives only in chat. Write any feedback file outside the repo (a temp directory), so it never shows up as an untracked file at the next status.
+2. **Checkpoint it** with the `/gnadd checkpoint` step's conventions (`Re #<N>` in the body). Its round-comment step records what changed on the issue, and the previous round's feedback too unless 7.4 already recorded it, so nothing lives only in chat. Write any feedback file outside the repo (a temp directory), so it never shows up as an untracked file at the next status.
 3. **Present a preview, not a diff.** Find the project's preview launch line, one line in the conventions file (`CLAUDE.md` or `AGENTS.md` at the repo root) of the form `Preview launch: <command or URL>`:
 
    ```bash
    grep -h '^Preview launch:' CLAUDE.md AGENTS.md 2>/dev/null | head -1
    ```
 
-   A value starting `(none yet` is the placeholder `conventions` writes, so treat it as absent. If present, run it (or open it), confirm it is actually serving, and give the user the clickable URL or the exact thing to run. Start a server in the background so the session is not blocked on it, leave it running while the user tries the round, and stop it before `resolve-issue-gnadd` or when the session ends. If absent, say plainly that the project has no preview path and ask how they want to try the change. Do not substitute a diff summary for a preview.
+   A value starting `(none yet` is the placeholder `conventions` writes, so treat it as absent. If present, run it (or open it), confirm it is actually serving, and give the user the clickable URL or the exact thing to run. Start a server in the background so the session is not blocked on it, leave it running while the user tries the round, and stop it before `/gnadd ship` or when the session ends. If absent, say plainly that the project has no preview path and ask how they want to try the change. Do not substitute a diff summary for a preview.
 4. **Ask for feedback**, then ask: another round, or resolve? Wait. When the user speaks, record their words on the issue the moment they are given, as typed:
 
    ```bash
@@ -226,6 +214,6 @@ Question halts:
 - `state=ISSUE_CLOSE_FAILED` / `state=UNASSIGN_FAILED`: the question is closed on the record, but the issue is still open or the person still assigned. Tell the user to finish that by hand, as the message says.
 - `state=QUESTION_READ_FAILED` / `state=COMMENT_FAILED`: GitHub could not be read or written, and nothing changed. Report it and re-run when the user says so.
 
-Never start `resolve-issue-gnadd` on your own. Enter it only when the user says the work is done. Report at each round whether the issue looks complete, partial, or blocked, with what was verified and what remains, so the user can decide.
+Never start `/gnadd ship` on your own. Enter it only when the user says the work is done. Report at each round whether the issue looks complete, partial, or blocked, with what was verified and what remains, so the user can decide.
 
-`resolve-issue-gnadd` owns final acceptance verification, push, PR creation, merge decision, issue/PR sync, and branch cleanup.
+`/gnadd ship` owns final acceptance verification, push, PR creation, merge decision, issue/PR sync, and branch cleanup.

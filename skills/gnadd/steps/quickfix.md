@@ -1,16 +1,3 @@
----
-name: quickfix-gnadd
-description: >-
-  Land a trivial change on main through a PR in one flow using the bundled
-  gnadd script and gh: no GitHub issue required — the PR is the record. Branch
-  off synced main, commit, push, PR, wait for CI, squash-merge, sync main, and
-  clean up. Refuses oversized or mechanics-touching changes with a redirect to
-  the full loop. Use when the user wants to quickfix, quickly land, or ship a
-  small change — a typo, one-line doc fix, or tiny tweak — without opening an
-  issue.
-disable-model-invocation: false
----
-
 # Quickfix
 
 Land one small change on `main` through a PR in a single flow. No issue is
@@ -20,9 +7,9 @@ around them.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked
-with `/quickfix-gnadd`, stop before running git or GitHub commands. Briefly
-explain why a quickfix appears to fit and ask: "Run `/quickfix-gnadd` now?"
+If this step was auto-selected from context rather than explicitly invoked
+with `/gnadd quickfix`, stop before running git or GitHub commands. Briefly
+explain why a quickfix appears to fit and ask: "Run `/gnadd quickfix` now?"
 Proceed only after confirmation.
 
 ## GNADD Invariants
@@ -36,15 +23,15 @@ Proceed only after confirmation.
   gets its own invocation.
 - The merge is CI-gated in the script itself: `quickfix merge` refuses unless
   the named check passed.
-- For broader workflow guidance, use `help-gnadd`.
+- For broader workflow guidance, use `/gnadd help`.
 
 ## Mechanics
 
-All git mechanics run through the bundled script — `gnadd.sh` in this skill's
+All git mechanics run through the bundled script — `gnadd.sh` in the gnadd skill's
 directory. When it exits with `state=<NAME>`, that is a human decision point —
 have the conversation, never work around it with raw git. If the script is
 missing, stop and tell the user to reinstall the GNADD skills per
-help-gnadd's Install & Update guidance (`npx skills update -y` in the
+/gnadd help's Install & Update guidance (`npx skills update -y` in the
 scope used at install, or `scripts/sync.sh` for local-checkout installs).
 
 ## The Stated Gates (tell the user up front)
@@ -61,7 +48,7 @@ further prompting:
 
 A quickfix is one trivial, self-contained change: a typo, a doc line, a small
 config value. If what the user describes has real behavioral surface, needs a
-spec, or bundles several concerns, say so and route to `/new-issue-gnadd` —
+spec, or bundles several concerns, say so and route to `/gnadd new-issue` —
 before touching git. The deterministic guard in step 3 backstops this
 judgment; it does not replace it.
 
@@ -126,8 +113,8 @@ bash "<skill-dir>/gnadd.sh" quickfix ship
 ```
 
 - **`state=TOO_BIG` or `state=PROTECTED_PATH`:** the change does not qualify.
-  Tell the user exactly why, and route to the full loop: `/new-issue-gnadd`,
-  then `/start-issue-gnadd`. The work is safe, committed on
+  Tell the user exactly why, and route to the full loop: `/gnadd new-issue`,
+  then `/gnadd start`. The work is safe, committed on
   `quickfix/<slug>`. Once the issue exists, `start <N> <slug> --from
   quickfix/<slug>` renames the branch into the issue branch with its commits
   (`--carry` cannot: it moves only uncommitted changes on `main`).
@@ -217,4 +204,4 @@ At natural completion, report: merged PR URL, merge commit, and that `main`
 is synced and the branch cleaned up. No nudge needed — quickfix is usually
 invoked mid-flow of something else; hand the session back.
 
-On a guard refusal, nudge only toward `/new-issue-gnadd` for the full loop.
+On a guard refusal, nudge only toward `/gnadd new-issue` for the full loop.

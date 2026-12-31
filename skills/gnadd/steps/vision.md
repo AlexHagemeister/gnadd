@@ -1,30 +1,16 @@
----
-name: vision-gnadd
-description: >-
-  Write or revise a project's VISION.md through an interview: the user
-  brain-dumps an idea, the agent sorts it by commitment level (Core,
-  Possibility space, Open tensions) in the user's own confirmed words, and
-  writes the file in the shape GNADD.md defines. Rerunning on an existing
-  VISION.md revises it in conversation and preserves what the user does not
-  change. Use when the user wants to write a vision, capture the intent behind
-  a new project, start VISION.md, or revise the one they have. Never produces
-  a plan, roadmap, or spec.
-disable-model-invocation: false
----
-
 # Vision
 
 Write `VISION.md` with the user, through conversation. The user talks, the
 agent sorts and reflects back, the user confirms, the agent writes. The words
 in the file are the user's, whoever typed them. The file's shape is defined in
-the canonical guide (`GNADD.md`, "The intent document: VISION.md"). This skill
+the canonical guide (`GNADD.md`, "The intent document: VISION.md"). This step
 does not restate the shape. It carries the interview that fills it.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked
-with `/vision-gnadd`, stop before interviewing. Briefly explain why writing or
-revising VISION.md appears useful and ask: "Run `/vision-gnadd` now?" Proceed
+If this step was auto-selected from context rather than explicitly invoked
+with `/gnadd vision`, stop before interviewing. Briefly explain why writing or
+revising VISION.md appears useful and ask: "Run `/gnadd vision` now?" Proceed
 only after confirmation.
 
 ## GNADD Invariants
@@ -37,7 +23,7 @@ only after confirmation.
   paraphrase silently.
 - The skill writes the file. It opens a milestone (the first phase) only on
   the user's yes in step 6, and it never opens an issue: that goes through
-  `new-issue-gnadd`, also only on the user's yes.
+  `/gnadd new-issue`, also only on the user's yes.
 - For the shape, the admission test, and the rationale, read `GNADD.md`
   (section "The intent document: VISION.md"). It is not bundled with this
   skill. Read it from the repo root when working inside the GNADD repo, or
@@ -46,7 +32,7 @@ only after confirmation.
 
   https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.6.0/GNADD.md
 
-  For workflow orientation, use `help-gnadd`.
+  For workflow orientation, use `/gnadd help`.
 
 ## 1. Check For An Existing File
 
@@ -195,7 +181,7 @@ direct commit): pick one, and say which.
 
 The skill writes the file to the working tree and reports the path. It does
 not commit. Say plainly that the file is unstaged, and that on a
-rails-protected `main` the honest route is a branch and PR (`/quickfix-gnadd`
+rails-protected `main` the honest route is a branch and PR (`/gnadd quickfix`
 fits a fresh VISION.md: the guard exempts a newly added `VISION.md` from its
 line budget, so the file lands without an override. A Core revision on an
 existing project goes back under the budget and may deserve an issue, per
@@ -208,7 +194,7 @@ Ask two questions, one at a time, and act on neither without a yes:
 1. **Open the first phase?** First check whether one is open:
 
    ```bash
-   bash "<prime-gnadd skill-dir>/gnadd.sh" phase status
+   bash "<skill-dir>/gnadd.sh" phase status
    ```
 
    Skip the question unless it prints `phase=none`. If the user says yes, ask
@@ -216,15 +202,15 @@ Ask two questions, one at a time, and act on neither without a yes:
    words, and run:
 
    ```bash
-   bash "<prime-gnadd skill-dir>/gnadd.sh" phase open "<title>" --description "<what it is trying to find out, and what ends it>"
+   bash "<skill-dir>/gnadd.sh" phase open "<title>" --description "<what it is trying to find out, and what ends it>"
    ```
 
-   (`prime-gnadd` bundles the script. This skill does not.) `opened=true`
+   `opened=true`
    means it exists. `state=PHASE_OPEN` means a phase opened in the meantime
    (listed): say so and leave it. `state=PHASE_CREATE_FAILED` means GitHub
    refused the milestone: report it, and the user can retry.
 
-2. **Capture the first issue?** If yes, hand off to `/new-issue-gnadd`. Its
+2. **Capture the first issue?** If yes, hand off to `/gnadd new-issue`. Its
    interview mines this conversation, cites the invariant the issue serves,
    and attaches to the open phase. Do not draft the issue here.
 

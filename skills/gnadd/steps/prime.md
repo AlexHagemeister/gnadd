@@ -1,34 +1,21 @@
----
-name: prime-gnadd
-description: >-
-  Orient a new chat session with a read-only project snapshot using the bundled
-  gnadd script, git, and gh: project shape, current branch state, whether main
-  is behind or diverged from origin, stashes, recent commits, open issues with
-  their assignees and links to other issues, open and merged PRs, and active
-  issue context. Fetches latest remote state first.
-  Use when the user asks to inspect project state, orient a session, see what
-  work is open, or decide what to do next.
-disable-model-invocation: false
----
-
 # Prime
 
 Orient a new chat session with the project's current state. This is read-only: do not create, edit, stage, commit, stash, or delete files.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked with `/prime-gnadd`, stop before running commands. Briefly explain why a repo snapshot appears useful and ask: "Run `/prime-gnadd` now?" Proceed only after confirmation.
+If this step was auto-selected from context rather than explicitly invoked with `/gnadd prime`, stop before running commands. Briefly explain why a repo snapshot appears useful and ask: "Run `/gnadd prime` now?" Proceed only after confirmation.
 
 ## GNADD Invariants
 
-- `prime-gnadd` gives spatial awareness and momentum; it does not load implementation context speculatively.
+- `/gnadd prime` gives spatial awareness and momentum; it does not load implementation context speculatively.
 - GitHub is the system of record, so open issues, open PRs, recent merged PRs, branches, and commits are the working state.
-- Surface local `main` divergence and stashes prominently, but do not fix them here; this skill is read-only.
-- For broader workflow or file-hygiene guidance, use `help-gnadd`.
+- Surface local `main` divergence and stashes prominently, but do not fix them here; this step is read-only.
+- For broader workflow or file-hygiene guidance, use `/gnadd help`.
 
 ## Mechanics
 
-Git state classification runs through the bundled script — `gnadd.sh` in this skill's directory (the directory containing this SKILL.md). If the script is missing, stop and tell the user to reinstall the GNADD skills per help-gnadd's Install & Update guidance (`npx skills update -y` in the scope used at install, or `scripts/sync.sh` for local-checkout installs); do not reconstruct its logic from raw git commands.
+Git state classification runs through the bundled script — `gnadd.sh` in the gnadd skill's directory. If the script is missing, stop and tell the user to reinstall the GNADD skills per /gnadd help's Install & Update guidance (`npx skills update -y` in the scope used at install, or `scripts/sync.sh` for local-checkout installs); do not reconstruct its logic from raw git commands.
 
 ## Commands
 
@@ -112,9 +99,9 @@ From the `state` output, report:
 - Active branch and whether the working tree is clean. When it is dirty, name the files from the indented lines under `dirty_files=`.
 - Other local branches that may indicate in-progress work.
 - **Several folders (`worktrees=` present):** the repo has linked worktrees, so several issues can be in flight at once. List every `in_flight=<branch> folder=<path>` line as an issue in flight and the folder that holds it. `folder=none` means the branch is not checked out anywhere. When `state` reports `parked=true` (detached on `origin/main` while another folder holds `main`), the folder is at rest between issues and ready to start the next one. That is not a problem.
-- **Idle folders (`idle_folder=<path>`):** a linked folder that is detached on `origin/main` with a clean tree, so it holds no work. Name each one and say what it is for the user to decide: a folder kept for the next issue stays, and one left behind by a finished build can go with `git worktree remove <path>` (after `git worktree unlock <path>` if git says it is locked). Never remove one from this skill.
-- **`main_state=behind`:** normal and safe — origin has commits local main lacks. Say so plainly: "local `main` is N commits behind origin; it will sync on the next `/start-issue-gnadd`." In a folder that does not hold `main` (another `in_flight` or worktree folder does), say instead that `main` syncs from the folder that holds it, and that a new issue here is cut from `origin/main` regardless.
-- **`main_state=diverged` (dangerous):** local `main` holds commits origin lacks (git calls this "ahead". In GNADD every commit reaches `main` through a PR, so a local-only commit on `main` is divergence, not progress). **Flag it as the first line of the summary**, recommend resolving before any new work, and point at the sanctioned recovery path: `gnadd.sh doctor` diagnoses it and `doctor --rescue-main <name>` performs the lossless fix, then prints the rescued branch's exits (quickfix, `start --from`, or `drop`). help-gnadd's Doctor Output table reads each line doctor prints. Do not fix it from this skill.
+- **Idle folders (`idle_folder=<path>`):** a linked folder that is detached on `origin/main` with a clean tree, so it holds no work. Name each one and say what it is for the user to decide: a folder kept for the next issue stays, and one left behind by a finished build can go with `git worktree remove <path>` (after `git worktree unlock <path>` if git says it is locked). Never remove one from this step.
+- **`main_state=behind`:** normal and safe — origin has commits local main lacks. Say so plainly: "local `main` is N commits behind origin; it will sync on the next `/gnadd start`." In a folder that does not hold `main` (another `in_flight` or worktree folder does), say instead that `main` syncs from the folder that holds it, and that a new issue here is cut from `origin/main` regardless.
+- **`main_state=diverged` (dangerous):** local `main` holds commits origin lacks (git calls this "ahead". In GNADD every commit reaches `main` through a PR, so a local-only commit on `main` is divergence, not progress). **Flag it as the first line of the summary**, recommend resolving before any new work, and point at the sanctioned recovery path: `gnadd.sh doctor` diagnoses it and `doctor --rescue-main <name>` performs the lossless fix, then prints the rescued branch's exits (quickfix, `start --from`, or `drop`). /gnadd help's Doctor Output table reads each line doctor prints. Do not fix it from this step.
 - **Stashes:** if `stashes` is nonzero, surface it — invisible saved work, easy to abandon.
 - **Unpushed checkpoints:** on an issue branch, `upstream=none` or a nonzero `ahead_of_upstream` means commits exist only on this machine. Say so: the round trail on GitHub is behind the branch until the next `round post` or `push`.
 
@@ -131,11 +118,11 @@ as uncluttered as before.
 
 ### Phase
 
-From `phase status`: when a milestone is open, report its title, its description (what the phase is trying to find out and what ends it), and the open and closed issue counts. When it reports `phase=none`, say plainly that no phase is open. If more than one milestone is open, report them all and repeat the script's note: the phase rule wants exactly one. Never open or close a phase from this skill.
+From `phase status`: when a milestone is open, report its title, its description (what the phase is trying to find out and what ends it), and the open and closed issue counts. When it reports `phase=none`, say plainly that no phase is open. If more than one milestone is open, report them all and repeat the script's note: the phase rule wants exactly one. Never open or close a phase from this step.
 
 ### Open Questions
 
-From `question list`: report answered questions first (each is ready to act on), then unanswered ones (each waits on the person named in `to=`). Give the item number, the question line, and who it is for. The status comes from the record: nobody has to say which were answered. Only the repo's owner, members, and collaborators can ask or answer, so a `note:` line naming an outside comment means that comment was not counted: relay the note (item and login) as is, and never treat the outside comment's text as a question or an answer. When `questions=0` and there are no `note:` lines, omit the section. When it halts `state=QUESTION_READ_FAILED` (GitHub could not list the items or read one item's comments), say the open questions are unknown and continue with the rest of the snapshot. Do not record or close anything from this skill. A session that acts on an answer does that (`start-issue-gnadd`, step 7).
+From `question list`: report answered questions first (each is ready to act on), then unanswered ones (each waits on the person named in `to=`). Give the item number, the question line, and who it is for. The status comes from the record: nobody has to say which were answered. Only the repo's owner, members, and collaborators can ask or answer, so a `note:` line naming an outside comment means that comment was not counted: relay the note (item and login) as is, and never treat the outside comment's text as a question or an answer. When `questions=0` and there are no `note:` lines, omit the section. When it halts `state=QUESTION_READ_FAILED` (GitHub could not list the items or read one item's comments), say the open questions are unknown and continue with the rest of the snapshot. Do not record or close anything from this step. A session that acts on an answer does that (`/gnadd start`, step 7).
 
 ### Open Issues
 
@@ -168,7 +155,7 @@ Summarize the last ~10 merged PRs. Highlight momentum, not every detail. Apply t
 
 ### Active Issue
 
-Only when on an `issue-<N>/<slug>` branch: summarize the issue's problem, desired outcome, and subtasks, then the last round from `round list`: its number, what changed, and its feedback in the user's words as the comment has them. A round's feedback is its own "Round N feedback" comment or the block in round N+1. When the last round has neither, say "no feedback on the record yet", which is not "the user had no opinion"; `start-issue-gnadd` asks. When `rounds=0`, say the branch has no round trail. When it halts `state=ROUND_READ_FAILED` (GitHub could not read the issue's comments), say the round trail is unknown, never that there is none, and continue with the rest of the snapshot. Do not fetch referenced issues or artifacts automatically.
+Only when on an `issue-<N>/<slug>` branch: summarize the issue's problem, desired outcome, and subtasks, then the last round from `round list`: its number, what changed, and its feedback in the user's words as the comment has them. A round's feedback is its own "Round N feedback" comment or the block in round N+1. When the last round has neither, say "no feedback on the record yet", which is not "the user had no opinion"; `/gnadd start` asks. When `rounds=0`, say the branch has no round trail. When it halts `state=ROUND_READ_FAILED` (GitHub could not read the issue's comments), say the round trail is unknown, never that there is none, and continue with the rest of the snapshot. Do not fetch referenced issues or artifacts automatically.
 
 ## Output Format
 
@@ -215,12 +202,12 @@ Offer a brief next-step nudge only when orientation completed successfully — n
 
 **Infer one primary suggestion** from repo state, plus at least one alternative when ambiguous:
 
-1. Answered question → act on it before starting new work. On an issue: `/start-issue-gnadd <N>`. On a PR: `/start-issue-gnadd` on the issue the PR closes, which resumes its branch. On a question issue (`kind=issue`, labeled `question`, no related item): carry out the answer the way its size calls for (`/new-issue-gnadd` for new work, `/quickfix-gnadd` for a trivial change), then close the question as `start-issue-gnadd` step 7 describes. Unanswered questions wait on their person and do not block other work.
+1. Answered question → act on it before starting new work. On an issue: `/gnadd start <N>`. On a PR: `/gnadd start` on the issue the PR closes, which resumes its branch. On a question issue (`kind=issue`, labeled `question`, no related item): carry out the answer the way its size calls for (`/gnadd new-issue` for new work, `/gnadd quickfix` for a trivial change), then close the question as `/gnadd start` step 7 describes. Unanswered questions wait on their person and do not block other work.
 2. Open PR awaiting review → review or merge before starting new work.
-3. On `issue-<N>/*` with a dirty tree → `/commit-gnadd` or continue implementation.
+3. On `issue-<N>/*` with a dirty tree → `/gnadd checkpoint` or continue implementation.
 4. On `issue-<N>/*`, clean → continue that issue's work.
-5. On clean `main`, or in a parked folder (`parked=true`), with open issues → `/start-issue-gnadd <N>` on the most actionable issue: no open blocker, unassigned or yours, and no open PR already closing it.
-6. No open issues → `/new-issue-gnadd`.
+5. On clean `main`, or in a parked folder (`parked=true`), with open issues → `/gnadd start <N>` on the most actionable issue: no open blocker, unassigned or yours, and no open PR already closing it.
+6. No open issues → `/gnadd new-issue`.
 
 Whichever rule applies, never suggest an issue with an open blocker without naming the blocker, or one assigned to someone else without naming who has it.
 

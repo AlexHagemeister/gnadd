@@ -13,7 +13,7 @@ body:
     id: where
     attributes:
       label: Skill or subcommand
-      placeholder: e.g. resolve-issue-gnadd / gnadd.sh ship merge
+      placeholder: e.g. /gnadd ship / gnadd.sh ship merge
     validations:
       required: true
   - type: input

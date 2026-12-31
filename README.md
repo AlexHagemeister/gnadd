@@ -75,13 +75,13 @@ Two other common models, for contrast:
 
 ## What a session looks like
 
-**Starting a project.** Create the repo on GitHub, then run `/init-gnadd`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells any agent the repo runs GNADD and how to launch a preview of the app. Then run `/vision-gnadd`: talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/new-issue-gnadd`, and stop there. Issues are cheap to add later.
+**Starting a project.** Create the repo on GitHub, then run `/gnadd init`. It turns on the server-side rules and writes a small conventions file (`CLAUDE.md` or `AGENTS.md`) that tells any agent the repo runs GNADD and how to launch a preview of the app. Then run `/gnadd vision`: talk through the idea and the agent writes `VISION.md` in your words, confirmed by you. It then offers to open the first phase, a GitHub milestone whose description says what this stretch of work is trying to find out and what ends it. Capture the first three or four issues with `/gnadd new-issue`, and stop there. Issues are cheap to add later.
 
-**Every session after that.** Start with `/prime-gnadd`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
+**Every session after that.** Start with `/gnadd prime`. It fetches from GitHub and reports where things stand: the branch you are on, the open phase, open issues (with who has each and what blocks it), PRs in flight, what shipped recently, and any warning that needs sorting before new work. Then:
 
-1. `/start-issue-gnadd <N>` branches off `main`, loads the issue as the working spec, and proposes a plan. You say go.
-2. The work runs in rounds. The agent builds a slice, checkpoints it with `/commit-gnadd`, and hands you a running preview to try. You try it and say what you think. That drives the next slice. Each checkpoint posts a comment on the issue with what changed and your feedback, so a branch that spans sessions picks up where it left off.
-3. When the work is done, `/resolve-issue-gnadd` checks the diff against the issue's acceptance criteria, runs the project's tests, opens the PR, and gives you the link.
+1. `/gnadd start <N>` branches off `main`, loads the issue as the working spec, and proposes a plan. You say go.
+2. The work runs in rounds. The agent builds a slice, checkpoints it with `/gnadd checkpoint`, and hands you a running preview to try. You try it and say what you think. That drives the next slice. Each checkpoint posts a comment on the issue with what changed and your feedback, so a branch that spans sessions picks up where it left off.
+3. When the work is done, `/gnadd ship` checks the diff against the issue's acceptance criteria, runs the project's tests, opens the PR, and gives you the link.
 4. You check the PR against what you asked for: the criteria table, the test plan, and CI. The diff is there to read when you want it, and you can ask an agent or a review tool to review the PR first. GNADD does not run that review for you. How you check is your call. Then you say merge. The PR body becomes the commit on `main`, the branch is deleted, and the issue closes.
 
 ```mermaid
@@ -98,7 +98,7 @@ flowchart LR
   D --> M[one squash commit on main]
 ```
 
-Two shortcuts sit beside the loop. `/quickfix-gnadd` lands one trivial change (a typo, a one-line doc fix) through a PR with no issue. `/yolo-gnadd` runs one already-decided issue through the whole loop without stopping at the mid-loop gates, with an independent review pass in place of your check on the PR. You invoke it on purpose or not at all.
+Two shortcuts sit beside the loop. `/gnadd quickfix` lands one trivial change (a typo, a one-line doc fix) through a PR with no issue. `/yolo-gnadd` runs one already-decided issue through the whole loop without stopping at the mid-loop gates, with an independent review pass in place of your check on the PR. You invoke it on purpose or not at all.
 
 **When a skill stops with a warning, that is the system working.** Read what it says and pick from the options it offers. The guide's Part 3 covers the few states you can land in and the one safe path out of each.
 
@@ -107,31 +107,31 @@ Two shortcuts sit beside the loop. `/quickfix-gnadd` lands one trivial change (a
 The session above is one turn of a longer cycle. Each layer lives in one place, and none of them is a file the agent has to keep current.
 
 1. **Intent: `VISION.md`.** One file at the repo root, in three sections. **Core** is what is true no matter what gets built: the experience at the center, numbered invariants with their reasons, non-goals, and the constraints reality imposes. **Possibility space** is everything else from the brain dump, and none of it is a commitment. A thread from it becomes work only when someone pulls it into an issue. **Open tensions** are the places where possibilities fight or the answer is not known yet, named so an agent stops there instead of picking a side. The file holds no status, order, or plan. When an implementation choice fights an invariant, the agent stops and says so rather than working around it. The guide's Part 1, "The intent document", has the full shape.
-2. **Phase: one open GitHub milestone.** Its description says what this stretch of work is trying to find out and what ends it. There are no due dates. A phase ends when you close it with a verdict, and the next one opens after. `/prime-gnadd` reports it, `/new-issue-gnadd` defaults new issues into it, and `/resolve-issue-gnadd` asks whether the phase is done once its issues run out. Phases are opt-in: a project with no milestones works the same.
+2. **Phase: one open GitHub milestone.** Its description says what this stretch of work is trying to find out and what ends it. There are no due dates. A phase ends when you close it with a verdict, and the next one opens after. `/gnadd prime` reports it, `/gnadd new-issue` defaults new issues into it, and `/gnadd ship` asks whether the phase is done once its issues run out. Phases are opt-in: a project with no milestones works the same.
 3. **Issues: the spec.** Each issue describes behavior, with acceptance criteria written as behavior rather than implementation, and can cite the invariant it serves. A branch exists only because an issue does.
 4. **Rounds on the branch: build, try, feedback.** The agent builds a slice and checkpoints it. Each checkpoint pushes the branch and posts a round comment on the issue with what changed and your feedback as you gave it. You try the running preview, and what you say drives the next round. The issue body is never edited mid-work.
-5. **Verification.** `/resolve-issue-gnadd` checks the diff against every acceptance criterion and reports each one as met, not met, or descoped. It runs the project's tests and writes the PR body: what was done, the decisions and divergences, and the test plan.
-6. **The CI-gated merge.** The script's `ship merge` squash-merges only when the PR is open, mergeable, and every check GitHub reports has passed. Checks still running halt with `CHECKS_PENDING`, a red check halts with `CHECK_FAILED`, and a repo with no CI at all halts with `NO_CHECKS`. Getting past any of them takes `--no-check`, which only you can ask for. The agent never adds it. `/quickfix-gnadd` gates its PR on one named check instead. After the merge, the branch is deleted, local `main` fast-forwards, and the issue closes with its record synced.
+5. **Verification.** `/gnadd ship` checks the diff against every acceptance criterion and reports each one as met, not met, or descoped. It runs the project's tests and writes the PR body: what was done, the decisions and divergences, and the test plan.
+6. **The CI-gated merge.** The script's `ship merge` squash-merges only when the PR is open, mergeable, and every check GitHub reports has passed. Checks still running halt with `CHECKS_PENDING`, a red check halts with `CHECK_FAILED`, and a repo with no CI at all halts with `NO_CHECKS`. Getting past any of them takes `--no-check`, which only you can ask for. The agent never adds it. `/gnadd quickfix` gates its PR on one named check instead. After the merge, the branch is deleted, local `main` fast-forwards, and the issue closes with its record synced.
 
 Two pieces sit alongside the cycle:
 
-- **Questions on the record.** A question the agent cannot settle itself goes on the issue or PR it is about, as a comment with the options and a recommendation, and that item is assigned to the person who owns the call (`gnadd question ask`). `/prime-gnadd` lists open questions, answered ones first, so a new session knows what was decided without being told. See the guide's Part 2, "Questions on the record".
+- **Questions on the record.** A question the agent cannot settle itself goes on the issue or PR it is about, as a comment with the options and a recommendation, and that item is assigned to the person who owns the call (`gnadd question ask`). `/gnadd prime` lists open questions, answered ones first, so a new session knows what was decided without being told. See the guide's Part 2, "Questions on the record".
 - **Worktrees.** Every loop command works inside a linked git worktree, so several issues can be in flight at once, one folder each, if you open your sessions that way. GNADD never creates or removes a folder. The conventions file can name a `Worktree setup:` command that `start` runs once in a fresh folder. To run two issues at once, follow the guide's Part 2, "Two issues at once: one worktree folder each". For one agent handing work to others, see "One agent orchestrating others" right after it.
 
 ## The skills
 
-| Skill | Invocation | Does |
+| Step | Invocation | Does |
 |---|---|---|
-| `help-gnadd` | `/help-gnadd`, or automatically when a question is workflow-shaped | Orients the agent on the GNADD model, the file rule, and which skill handles what |
-| `audit-gnadd` | `/audit-gnadd` | Read-only review of an existing repo's context files and workflow habits, with proposed fixes to capture as issues |
-| `init-gnadd` | `/init-gnadd` | Once per repo: turns on the server-side rails and writes the conventions file with the preview launch line. Safe to rerun |
-| `vision-gnadd` | `/vision-gnadd` | Writes or revises `VISION.md` through an interview, in your words |
-| `prime-gnadd` | `/prime-gnadd` | Start of every session: fetches from GitHub and reports project shape, branch state, phase, open issues, PRs, and warnings |
-| `new-issue-gnadd` | `/new-issue-gnadd` | Interviews you into a behavioral issue with acceptance criteria, attached to the open phase and linked to the related issues you confirm |
-| `start-issue-gnadd` | `/start-issue-gnadd <N>` | Branches off `main`, loads the spec, proposes a plan, then runs the build, try, feedback rounds |
-| `commit-gnadd` | `/commit-gnadd`, or "commit this" | Stages and commits a checkpoint, and posts the round comment on the issue |
-| `resolve-issue-gnadd` | `/resolve-issue-gnadd` | Verifies the work against the criteria, runs tests, opens the PR, waits for your merge decision, cleans up |
-| `quickfix-gnadd` | `/quickfix-gnadd` | One trivial change through a CI-gated PR, no issue. Refuses large or mechanics-touching diffs |
+| `help` | `/gnadd help`, or automatically when a question is workflow-shaped | Orients the agent on the GNADD model, the file rule, and which skill handles what |
+| `audit` | `/gnadd audit` | Read-only review of an existing repo's context files and workflow habits, with proposed fixes to capture as issues |
+| `init` | `/gnadd init` | Once per repo: turns on the server-side rails and writes the conventions file with the preview launch line. Safe to rerun |
+| `vision` | `/gnadd vision` | Writes or revises `VISION.md` through an interview, in your words |
+| `prime` | `/gnadd prime` | Start of every session: fetches from GitHub and reports project shape, branch state, phase, open issues, PRs, and warnings |
+| `new-issue` | `/gnadd new-issue` | Interviews you into a behavioral issue with acceptance criteria, attached to the open phase and linked to the related issues you confirm |
+| `start` | `/gnadd start <N>` | Branches off `main`, loads the spec, proposes a plan, then runs the build, try, feedback rounds |
+| `checkpoint` | `/gnadd checkpoint`, or "commit this" | Stages and commits a checkpoint, and posts the round comment on the issue |
+| `ship` | `/gnadd ship` | Verifies the work against the criteria, runs tests, opens the PR, waits for your merge decision, cleans up |
+| `quickfix` | `/gnadd quickfix` | One trivial change through a CI-gated PR, no issue. Refuses large or mechanics-touching diffs |
 | `yolo-gnadd` | `/yolo-gnadd <N or description>` | Runs one decided issue or quickfix through the full loop autonomously, with a review pass and a trace-backed report |
 
 Every skill except `yolo-gnadd` can also be picked up by the agent when what you ask matches it, and most of them ask before acting when they are. `yolo-gnadd` runs only when you invoke it by name.
@@ -141,7 +141,7 @@ Every skill except `yolo-gnadd` can also be picked up by the agent when what you
 Requires the [GitHub CLI](https://cli.github.com/) (`gh`) logged in and an agent with shell access. There are three ways to install, and they ship the same skill files. Pick one.
 
 1. **Skills CLI**: any agent the [skills CLI](https://github.com/vercel-labs/skills) supports (Cursor, Claude Code, Codex, and more). Needs [Node.js](https://nodejs.org/) for `npx`.
-2. **Claude Code plugin**: Claude Code only, through its plugin manager. Skills come namespaced (`/gnadd:prime-gnadd`).
+2. **Claude Code plugin**: Claude Code only, through its plugin manager. Skills come namespaced (`/gnadd:gnadd prime`).
 3. **Fork and customize**: your own copy of GNADD on GitHub, adjusted to taste, installed by either of the two routes above with your username in place of mine.
 
 ### For humans
@@ -159,8 +159,8 @@ To do it by hand instead, run the commands under the route you want below, then 
 1. Confirm `gh auth status` shows a logged-in account. If not, stop and ask the user to run `gh auth login`.
 2. Ask the user one question: which install route, skills CLI, Claude Code plugin, or fork and customize. Do not pick for them. For the skills CLI route, also ask which agent they use if you cannot tell from the environment. For the fork route, ask for their GitHub username.
 3. Run the install commands under that route below, exactly as written, with the user's substitutions.
-4. Confirm the install by listing the installed skills (the skills CLI prints them, the plugin manager shows them under `/plugin`) and tell the user to start their next session with `/prime-gnadd` (or `/gnadd:prime-gnadd` for the plugin route).
-5. If the current directory is a git repo with a GitHub remote, offer `/init-gnadd` (see [Per-project setup](#per-project-setup)). Do not run it unasked.
+4. Confirm the install by listing the installed skills (the skills CLI prints them, the plugin manager shows them under `/plugin`) and tell the user to start their next session with `/gnadd prime` (or `/gnadd:gnadd prime` for the plugin route).
+5. If the current directory is a git repo with a GitHub remote, offer `/gnadd init` (see [Per-project setup](#per-project-setup)). Do not run it unasked.
 
 ### Route 1: Skills CLI (any agent)
 
@@ -192,7 +192,7 @@ claude plugin marketplace add AlexHagemeister/gnadd
 claude plugin install gnadd@gnadd
 ```
 
-The same two steps work inside a session as `/plugin marketplace add AlexHagemeister/gnadd` and `/plugin install gnadd@gnadd`. Plugin skills are namespaced by plugin name, so you invoke `/gnadd:prime-gnadd`, `/gnadd:start-issue-gnadd`, and so on. Everything else is identical.
+The same two steps work inside a session as `/plugin marketplace add AlexHagemeister/gnadd` and `/plugin install gnadd@gnadd`. Plugin skills are namespaced by plugin name, so you invoke `/gnadd:gnadd prime`, `/gnadd:gnadd start`, and so on. Everything else is identical.
 
 **Update after a new release:**
 
@@ -201,7 +201,7 @@ claude plugin marketplace update gnadd
 claude plugin update gnadd@gnadd
 ```
 
-The plugin manifests carry no version number on purpose: the plugin's version is the commit it was installed from, so an update pulls whatever is on `main`, the same as the skills CLI. `gnadd version` still reports the release baseline. Installing through both channels is harmless (you get `/prime-gnadd` and `/gnadd:prime-gnadd`, same skill), but one is enough.
+The plugin manifests carry no version number on purpose: the plugin's version is the commit it was installed from, so an update pulls whatever is on `main`, the same as the skills CLI. `gnadd version` still reports the release baseline. Installing through both channels is harmless (you get `/gnadd prime` and `/gnadd:gnadd prime`, same skill), but one is enough.
 
 ### Route 3: Fork and customize
 
@@ -228,7 +228,7 @@ If you make a change you think belongs upstream, [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Per-project setup
 
-Once per repo, run `/init-gnadd`. To apply the rails alone, without the skill:
+Once per repo, run `/gnadd init`. To apply the rails alone, without the skill:
 
 ```bash
 bash <path-to-installed-prime-skill>/gnadd.sh init        # add --ci for a test workflow stub
@@ -270,4 +270,4 @@ Refresh your local install after changes:
 
 It installs to Cursor and Claude Code by default. Override the agent list with a space-separated `AGENTS` variable ([supported agents](https://github.com/vercel-labs/skills#supported-agents)): `AGENTS="cursor" ./scripts/sync.sh`.
 
-Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in `help-gnadd`, `audit-gnadd`, and `vision-gnadd` to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.
+Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in `/gnadd help`, `/gnadd audit`, and `/gnadd vision` to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.

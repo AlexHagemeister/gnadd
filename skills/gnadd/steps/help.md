@@ -1,67 +1,55 @@
----
-name: help-gnadd
-description: >-
-  GNADD workflow orientation: GitHub issues as backlog, describe-vs-track file
-  rule, and which GNADD skill handles each workflow step. Use when the user asks
-  about GNADD, agent-driven development workflow, project context files, tasks.md
-  versus issues, startup guidance, how to set up work, or how to install,
-  update, or refresh the GNADD skills themselves. Do not use for routine
-  coding unless the question is workflow-shaped.
-disable-model-invocation: false
----
-
 # GNADD Help
 
 Provide lightweight orientation for Git-Native Agent-Driven Development (GNADD).
-Do not run git commands from this skill; route mechanics to the operational
-skills.
+Do not run git commands during this step; route mechanics to the operational
+steps.
 
 ## Core Model
 
 - GitHub is the system of record: issues capture intent, branches hold work, PRs
   record what shipped, and git history is the audit trail.
-- The operational skills drive the loop: `init-gnadd` (once per repo:
-  rails and the conventions file), `prime-gnadd`, `new-issue-gnadd`,
-  `start-issue-gnadd`, `commit-gnadd`, `resolve-issue-gnadd`,
-  `quickfix-gnadd` (the no-issue fast path for trivial changes), and
+- The operational steps drive the loop: `/gnadd init` (once per repo:
+  rails and the conventions file), `/gnadd prime`, `/gnadd new-issue`,
+  `/gnadd start`, `/gnadd checkpoint`, `/gnadd ship`,
+  `/gnadd quickfix` (the no-issue fast path for trivial changes), and
   `yolo-gnadd` (autonomous full-loop on a decided unit; explicit invocation
   only). Their git mechanics run through a bundled deterministic script
-  (`gnadd.sh`), not improvised commands. `vision-gnadd` sits before the
+  (`gnadd.sh`), not improvised commands. `/gnadd vision` sits before the
   loop: it interviews the user into `VISION.md` and touches no git.
 - Enforcement is layered, lowest layer that can hold each invariant: GitHub
-  server rules (`/init-gnadd`: squash-only merges, PR-required main), the
+  server rules (`/gnadd init`: squash-only merges, PR-required main), the
   script (ff-only syncs, divergence halts, gated cleanup), the skills
   (judgment and conversation), and the human (the merge call: checking the PR
   does what was meant, by whatever review they choose).
 - Recovery from bad states has a sanctioned path: `gnadd.sh doctor` (bundled
-  with `prime-gnadd`) diagnoses and offers lossless fixes (the Doctor Output
+  with the gnadd skill) diagnoses and offers lossless fixes (the Doctor Output
   table below reads what it prints), and a rescued branch has scripted exits:
-  `/quickfix-gnadd` for a `quickfix/` name, `start --from` to make it an
+  `/gnadd quickfix` for a `quickfix/` name, `start --from` to make it an
   issue branch, or `drop` to discard it once the user has seen its commits.
-  `start-issue-gnadd` owns the `start --from` and `drop` procedures.
+  `/gnadd start` owns the `start --from` and `drop` procedures.
   Never improvise `reset`/`force` recoveries.
 - Several issues can be in flight at once, each in its own linked worktree
   folder. Git lets only one folder hold a branch, so the script names the
   folder that holds one, and after a merge a folder that cannot hold `main`
   parks on `origin/main` (`parked=true`), ready for the next issue. A
   `Worktree setup:` line in the conventions file (`CLAUDE.md` or `AGENTS.md`) makes a fresh folder runnable, and
-  `start` runs it once per folder. `start-issue-gnadd` and
-  `resolve-issue-gnadd` drive folders, and `prime-gnadd` lists every
+  `start` runs it once per folder. `/gnadd start` and
+  `/gnadd ship` drive folders, and `/gnadd prime` lists every
   folder's work.
 - Each build/try/feedback cycle is a round: one comment on the issue,
-  posted at each checkpoint (`commit-gnadd`). Feedback the user gives with
+  posted at each checkpoint (`/gnadd checkpoint`). Feedback the user gives with
   no commit goes on the record at once with `round feedback`
-  (`start-issue-gnadd` on resume, `resolve-issue-gnadd` before the PR).
+  (`/gnadd start` on resume, `/gnadd ship` before the PR).
 - A question for a person lives on the record, as a marked comment on the
   issue or PR it is about, with the item assigned to them. Only the repo's
-  owner, members, and collaborators can ask or answer. `start-issue-gnadd`
-  asks, records, and closes questions, and `prime-gnadd` lists them.
+  owner, members, and collaborators can ask or answer. `/gnadd start`
+  asks, records, and closes questions, and `/gnadd prime` lists them.
 - A phase is the project's current stage: one open milestone whose
   description says what it is trying to find out and what ends it. Only
-  the user opens or closes one. `vision-gnadd` offers the first,
-  `new-issue-gnadd` attaches issues to it, and `resolve-issue-gnadd`
+  the user opens or closes one. `/gnadd vision` offers the first,
+  `/gnadd new-issue` attaches issues to it, and `/gnadd ship`
   notices when it empties.
-- `init-gnadd` writes its own files (the conventions file, `CLAUDE.md` or `AGENTS.md`, and the CI workflow) and
+- `/gnadd init` writes its own files (the conventions file, `CLAUDE.md` or `AGENTS.md`, and the CI workflow) and
   lands them on `main` through a PR with `init land`, so nothing is left
   uncommitted to block a quickfix.
 - Two receipts are always available: `gnadd.sh trace show` prints every
@@ -85,27 +73,27 @@ not exist.
 - Test: would the agent need to keep this file up to date? If yes, that state
   belongs in GitHub issues, PRs, branches, or commits instead.
 
-## Skill Router
+## Step Router
 
-- Adopt or realign a repo: use `/audit-gnadd`.
-- Start a session or inspect state: use `/prime-gnadd`.
-- Write or revise `VISION.md` in conversation: use `/vision-gnadd`.
-- Capture new work: use `/new-issue-gnadd`.
-- Begin or resume issue work: use `/start-issue-gnadd <N>`.
-- Save progress on an issue branch: use `/commit-gnadd`.
-- Verify, PR, merge, and clean up: use `/resolve-issue-gnadd`.
-- Land one trivial fix (typo, doc line) without an issue: use `/quickfix-gnadd`.
+- Adopt or realign a repo: use `/gnadd audit`.
+- Start a session or inspect state: use `/gnadd prime`.
+- Write or revise `VISION.md` in conversation: use `/gnadd vision`.
+- Capture new work: use `/gnadd new-issue`.
+- Begin or resume issue work: use `/gnadd start <N>`.
+- Save progress on an issue branch: use `/gnadd checkpoint`.
+- Verify, PR, merge, and clean up: use `/gnadd ship`.
+- Land one trivial fix (typo, doc line) without an issue: use `/gnadd quickfix`.
 - Run a decided issue or quickfix end-to-end without mid-loop gates: use
   `/yolo-gnadd <N or description>` (never auto-invoked).
 - Diagnose or recover from a bad git state (diverged main, stashes,
-  leftovers): run `gnadd.sh doctor` from the `prime-gnadd` skill's directory.
-  Keep a rescued branch's commits with `/start-issue-gnadd` (`start --from`)
-  or `/quickfix-gnadd`, or discard them with `drop` as `start-issue-gnadd`
+  leftovers): run `gnadd.sh doctor` from the gnadd skill's directory.
+  Keep a rescued branch's commits with `/gnadd start` (`start --from`)
+  or `/gnadd quickfix`, or discard them with `drop` as `/gnadd start`
   describes.
-- Ask a person a question, or act on an answer: `/start-issue-gnadd` (its
-  Questions part). Open questions show in `/prime-gnadd`.
+- Ask a person a question, or act on an answer: `/gnadd start` (its
+  Questions part). Open questions show in `/gnadd prime`.
 - Set up a repo (server-side rails, the conventions file (`CLAUDE.md` or `AGENTS.md`), and
-  landing init's own files): use `/init-gnadd`.
+  landing init's own files): use `/gnadd init`.
 - If a git operation seems needed and no skill covers it, ask for a
   skill-shaped path before improvising raw git commands.
 - Update, refresh, or reinstall the skills themselves: see **Install &
@@ -122,7 +110,7 @@ folder holds `main`) is reported in a note, not as a finding.
 |---|---|---|
 | `DETACHED_HEAD` | HEAD is on no branch, so commits made here are easy to lose | `git switch -c rescue/<desc>` |
 | `DIVERGED_MAIN` | local `main` has commits origin lacks (listed) | `gnadd.sh doctor --rescue-main quickfix/<slug>` (or `rescue/<desc>`) |
-| `DIRTY_TREE_ON_MAIN` | uncommitted changes on `main` | `/start-issue-gnadd` carries them onto an issue branch |
+| `DIRTY_TREE_ON_MAIN` | uncommitted changes on `main` | `/gnadd start` carries them onto an issue branch |
 | `STASHES` | stashed work no branch shows (listed) | `git stash branch rescue/<desc>` |
 | `WORKTREE_FOLDER_GONE` | a worktree folder was deleted but still holds its branch (`worktree=`, `branch=`) | `git worktree prune`, then `cleanup <pr> <branch>` if its PR merged, otherwise `drop <branch>` |
 | `STALE_ISSUE_BRANCH` | an issue or quickfix branch with no commits beyond `main` | `cleanup <pr> <branch>` if its PR merged |
@@ -152,7 +140,7 @@ update questions with the path that matches, and never assume a scope.
   local-path installs and skips them silently — re-run `scripts/sync.sh`
   from the checkout instead.
 - **Installed as a Claude Code plugin** (`claude plugin install gnadd@gnadd`,
-  skills invoked as `/gnadd:<skill>`): refresh the marketplace, then the
+  the skill invoked as `/gnadd:gnadd <step>`): refresh the marketplace, then the
   plugin — `claude plugin marketplace update gnadd` followed by
   `claude plugin update gnadd@gnadd` (or the same two steps as `/plugin ...`
   inside a session). `npx skills update` does not see plugin installs.
@@ -180,7 +168,7 @@ time — do not hand-edit it out of band.
 Do not nudge after every answer. Match nudge depth to user intent:
 
 - **Purely informational** (describe-vs-track, "which skill does X?", rationale questions): no nudge — the answer stands alone.
-- **Routing toward action** ("how do I start?", "where should this state live?"): light nudge — one skill pointer (e.g. `/prime-gnadd`, `/new-issue-gnadd`), no full loop recap.
-- **Session bootstrap** ("I'm new here", end-to-end workflow orientation): full nudge toward `/prime-gnadd` to see live repo state.
+- **Routing toward action** ("how do I start?", "where should this state live?"): light nudge — one skill pointer (e.g. `/gnadd prime`, `/gnadd new-issue`), no full loop recap.
+- **Session bootstrap** ("I'm new here", end-to-end workflow orientation): full nudge toward `/gnadd prime` to see live repo state.
 
 When nudging, keep it to a sentence with an invitational option. Do not restate the skill router table.

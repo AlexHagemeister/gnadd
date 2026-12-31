@@ -19,9 +19,9 @@ skill wins** and this doc should be corrected.
 |---|---|---|---|
 | **Script** | `bin/gnadd` (canonical); bundled into skills as `gnadd.sh` by `scripts/build.sh` | The git mechanics themselves: every sequence, guard, and halt, enforced in code | The agent, with the maintainer; verified by `test/run.sh` |
 | **Skills** | `skills/<name>/SKILL.md` in this repo | Judgment and conversation: the gates, questions, and interpretation around the script | The agent, with the maintainer |
-| **Skills (installed)** | Agent skills dir via `npx skills add`, or the Claude Code plugin cache via `claude plugin install` | Runtime copy your agent loads (script travels inside each skill) | Install once, then refresh per install path. GitHub installs: `npx skills update` in the matching scope. Local-checkout installs: `scripts/sync.sh`. Plugin installs: `claude plugin marketplace update gnadd`, then `claude plugin update gnadd@gnadd` (see help-gnadd's Install & Update) |
+| **Skills (installed)** | Agent skills dir via `npx skills add`, or the Claude Code plugin cache via `claude plugin install` | Runtime copy your agent loads (script travels inside each skill) | Install once, then refresh per install path. GitHub installs: `npx skills update` in the matching scope. Local-checkout installs: `scripts/sync.sh`. Plugin installs: `claude plugin marketplace update gnadd`, then `claude plugin update gnadd@gnadd` (see /gnadd help's Install & Update) |
 | **This doc** | `GNADD.md` in this repo | The model, the rationale, and how to drive it | The agent, with the maintainer |
-| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/init-gnadd` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/init-gnadd` (once per repo, safe to rerun) |
+| **Conventions file** | `CLAUDE.md` or `AGENTS.md` in the project, written by `/gnadd init` | Telling any agent the repo runs GNADD, to start with prime, and how to launch a preview | `/gnadd init` (once per repo, safe to rerun) |
 
 **Distribution channel:** `main` is the channel for both install paths. The
 skills CLI installs from the default branch and cannot pin tags, and the
@@ -72,8 +72,8 @@ problem. Applied to the usual kit:
 
 | Old artifact | Fate | Where it went |
 |---|---|---|
-| Task list (`tasks.md`, `TODO.md`) | **Gone, fully** | The GitHub issue list *is* the task list. Adding a task is `/new-issue-gnadd`; seeing the list is `/prime-gnadd`; "in progress" is a branch existing; "done" is a merged PR. Task state is a side effect of doing the work, not a separate bookkeeping chore. |
-| Progress / session-state file | **Gone, fully** | Git itself. Commits are save points, the branch tells you what's mid-flight, and `/prime-gnadd` reconstructs "where was I" from reality instead of from a note that may or may not reflect it. |
+| Task list (`tasks.md`, `TODO.md`) | **Gone, fully** | The GitHub issue list *is* the task list. Adding a task is `/gnadd new-issue`; seeing the list is `/gnadd prime`; "in progress" is a branch existing; "done" is a merged PR. Task state is a side effect of doing the work, not a separate bookkeeping chore. |
+| Progress / session-state file | **Gone, fully** | Git itself. Commits are save points, the branch tells you what's mid-flight, and `/gnadd prime` reconstructs "where was I" from reality instead of from a note that may or may not reflect it. |
 | Decisions file (`decisions.md`, ADRs) | **Mostly gone, relocated** | Decisions made *while implementing* go in the PR body for that work, permanently attached to the exact change they explain. Scope decisions ("we're deliberately not doing X") go in the issue's Constraints/Non-goals section. The rare cross-cutting decision no single PR owns can live in VISION.md's Core, if it is an invariant, or in the README otherwise. |
 | Spec / PRD / implementation plan | **Replaced by `VISION.md`** | Project-level intent lives in one document: what is true no matter what gets built, what the project could become, and where the open tensions are, each marked by how committed you are to it. It is describe-content in the strict sense: nothing in it has a status or an order, so nothing in it goes stale as a side effect of work, and it never records which parts are satisfied. The README shrinks to run instructions and a pointer to it. See "The intent document" below. |
 
@@ -154,9 +154,9 @@ interview with you. The words are yours, confirmed by you, whoever types them.
 Nothing enters Core that you have not confirmed as true no matter what gets
 built.
 
-**How the loop uses it.** `/vision-gnadd` writes and revises the file through
-the interview. `/prime-gnadd` reports that VISION.md is present and
-summarizes Core. `/new-issue-gnadd` offers to cite the invariant an issue
+**How the loop uses it.** `/gnadd vision` writes and revises the file through
+the interview. `/gnadd prime` reports that VISION.md is present and
+summarizes Core. `/gnadd new-issue` offers to cite the invariant an issue
 serves. Neither is required: a project without VISION.md works exactly as
 before.
 
@@ -175,9 +175,9 @@ PRD rots because it fuses them:
   done-criteria ("this phase ends when you have used it and ruled") do not
   belong in VISION.md, because they carry a status. They live in the
   **phase**: one open GitHub milestone whose description says what the phase
-  is trying to find out and what ends it. Issues attach to it. `/prime-gnadd`
-  reports it, `/new-issue-gnadd` defaults new issues into it, and
-  `/resolve-issue-gnadd` notices when it empties and asks whether the phase
+  is trying to find out and what ends it. Issues attach to it. `/gnadd prime`
+  reports it, `/gnadd new-issue` defaults new issues into it, and
+  `/gnadd ship` notices when it empties and asks whether the phase
   is done. You close it, with a verdict, and open the next one after. No due
   dates: a phase ends on your ruling, not on a date. Phases are opt-in; a
   project with no milestones works exactly as before.
@@ -195,7 +195,7 @@ lives where all decision history lives: in merged PRs and closed issues.
 
 1. **Create the repo on GitHub first.** Remote, `main` branch, `gh` authenticated.
    The workflow assumes GitHub exists from minute one, so there's no offline phase.
-2. **Run `/init-gnadd`.** It turns on the server-side rails and writes the
+2. **Run `/gnadd init`.** It turns on the server-side rails and writes the
    conventions file. The rails (`gnadd.sh init` underneath; add `--ci` for a
    minimal test workflow) make GitHub itself enforce the two most important
    invariants, not anyone's discipline: merges are squash-only with the PR body
@@ -215,25 +215,25 @@ lives where all decision history lives: in merged PRs and closed issues.
    in a project script that CI also runs, so it fails loudly when it goes
    stale. Init's own files reach `main` the way every change does: the skill
    lands them through a PR (`gnadd.sh init land`), never a direct commit.
-3. **Write `VISION.md` in conversation with `/vision-gnadd`.** Brain-dump the
+3. **Write `VISION.md` in conversation with `/gnadd vision`.** Brain-dump the
    idea to the agent and let it write the document in the shape above, in your
    words, confirmed by you. It closes by offering to open the first phase (see
    "Where the higher-order requirements live"). The README is run instructions
    and a pointer to VISION.md. Resist putting anything with a status, an order,
    or a plan in either.
-4. **Capture the first few issues with `/new-issue-gnadd`**, and here's the habit change
+4. **Capture the first few issues with `/gnadd new-issue`**, and here's the habit change
    that will feel most wrong at first: *don't* front-load the whole backlog the way
    you'd write a full `tasks.md`. Write the first three or four vertical slices and
-   stop. Issues are cheap to add at any moment (`/new-issue-gnadd` works mid-conversation
+   stop. Issues are cheap to add at any moment (`/gnadd new-issue` works mid-conversation
    and mines the discussion), and a 30-issue upfront breakdown is just your old
    speculative task list wearing a new costume. Half of it will be wrong by issue
    six.
 5. **Make the first issue a walking skeleton.** "Project runs end-to-end and does
    one trivial thing" is a legitimate vertical slice: repo scaffold, hello-world
    behavior, maybe deploy. It gets the loop turning immediately.
-6. **`/start-issue-gnadd 1`** and you're in the development loop.
+6. **`/gnadd start 1`** and you're in the development loop.
 
-**Adopting GNADD on an existing repo?** Run `/audit-gnadd` first. It reviews
+**Adopting GNADD on an existing repo?** Run `/gnadd audit` first. It reviews
 context files and workflow alignment, then proposes minimal fixes to capture as
 issues before you enter the loop.
 
@@ -244,7 +244,7 @@ Every piece of work moves through the same five commands. With several issues
 in flight, each one moves through them in its own folder (see "Two issues at
 once" below).
 
-### 1. `/prime-gnadd`: start every session here
+### 1. `/gnadd prime`: start every session here
 
 Read-only and always safe. It fetches the latest from GitHub and reports: what the
 project looks like, what branch you're on, the open phase if there is one, open
@@ -269,7 +269,7 @@ attention:
 - **Unpushed checkpoints**: commits that exist only on this machine until the
   next checkpoint or push.
 
-### 2. `/new-issue-gnadd`: when you have work to capture
+### 2. `/gnadd new-issue`: when you have work to capture
 
 The skill interviews you, one question at a time, until it can write the issue.
 Your only job: describe **what** should happen and **why**: observable behavior,
@@ -280,7 +280,7 @@ split. It suggests the few open issues most likely to block the new one, be
 blocked by it, or be its parent, and asks about each. The ones you confirm
 become GitHub links on the issue. You approve the draft before anything is created.
 
-### 3. `/start-issue-gnadd <N>`: when you're ready to work
+### 3. `/gnadd start <N>`: when you're ready to work
 
 It branches off main (off `origin/main` when another worktree folder holds
 `main`), loads the issue as your working spec, and proposes an
@@ -305,7 +305,7 @@ whether to run another round or resolve, and enters resolve only when you say
 the work is done. A branch that spans sessions picks up at the last round, read
 from the round comments on the issue. The procedure lives in the skill.
 
-### 4. `/commit-gnadd`: early and often while working
+### 4. `/gnadd checkpoint`: early and often while working
 
 These are save points; they're cheap, and you can have many per issue. The skill
 shows you what changed, flags anything suspicious (credentials, logs, scratch
@@ -313,7 +313,7 @@ files), drafts a message, and waits for your approval. You can also just say
 "commit this" mid-conversation. On an issue branch each commit also posts a
 round comment on the issue (see "Mid-work issue updates" below).
 
-### 5. `/resolve-issue-gnadd`: when the work feels done
+### 5. `/gnadd ship`: when the work feels done
 
 The skill checks the actual changes against the issue's acceptance criteria and
 tells you what's met, unmet, or descoped, and runs the project's test suite,
@@ -322,7 +322,7 @@ silently: either finish them or explicitly accept the gap. It then drafts the
 final commit and a PR, and asks whether to merge.
 
 If you leave the PR open instead of merging, that's fine: running
-`/resolve-issue-gnadd` on the branch later picks up at the merge gate automatically.
+`/gnadd ship` on the branch later picks up at the merge gate automatically.
 It will never try to create a second PR.
 
 **This is the moment that matters most: check that the PR does what you meant
@@ -342,13 +342,13 @@ Two more habits at this gate:
 After your go-ahead it merges, syncs the issue checkboxes, cleans up the branch,
 and reports back. In a linked worktree folder that cannot hold `main`, it parks
 the folder on `origin/main` (a detached HEAD) instead, and the folder itself
-stays for you to keep or remove. Then `/prime-gnadd` next session, and the loop continues.
+stays for you to keep or remove. Then `/gnadd prime` next session, and the loop continues.
 
 ### Mid-work issue updates: the round comment
 
 Every checkpoint commit on an issue branch leaves one comment on the issue:
 which round it closes, what changed, and the feedback from you that drove it,
-in your words as typed. `/commit-gnadd` posts it through the script, which
+in your words as typed. `/gnadd checkpoint` posts it through the script, which
 pushes the branch first (so every checkpoint reaches GitHub) and numbers the
 round from the comments already on the issue, never from memory. Only round
 and feedback comments from the repo's owner, members, and collaborators
@@ -368,7 +368,7 @@ Four things follow:
   again. A round with no feedback comment and no later round has no feedback
   yet, which a resuming session asks about rather than reading as silence.
 - **Append only.** The issue body is never edited during work. Checking off
-  acceptance criteria mid-work is not a thing anymore. `resolve-issue-gnadd`
+  acceptance criteria mid-work is not a thing anymore. `/gnadd ship`
   verifies every criterion against the actual diff at the end and ticks the
   boxes then.
 
@@ -382,7 +382,7 @@ ordinary issue of its own, labeled `question`. The person answers in the
 thread, or in chat, where the agent records the answer on the same thread
 and labels it as transcribed. Once the answer is acted on, the thread says
 so, the assignment comes off if asking added it, and a question issue
-closes. `/prime-gnadd`
+closes. `/gnadd prime`
 lists open questions with the answered ones first, read from the record, so
 nobody has to tell a session what was answered. A `yolo-gnadd` run that
 stops on a question leaves it there before it ends.
@@ -443,16 +443,16 @@ holds `main`, it prints `parked=true` for that folder. This is where
 For each other linked folder that is detached with no commits beyond
 `origin/main`, has a clean tree, and is not mid-rebase or mid-bisect, it
 prints `idle_folder=<path>`. It never lists the primary checkout or the
-folder it runs in. `/prime-gnadd` names each idle folder with the command
+folder it runs in. `/gnadd prime` names each idle folder with the command
 that removes it. A folder kept on purpose for the next issue is
 listed too, because the script cannot tell a keeper from a leftover. Whenever
 linked folders exist, `state` also prints `worktrees=N` and one
 `in_flight=<branch> folder=<path>` line per issue or quickfix branch, so
-`/prime-gnadd` in any folder lists every folder's work.
+`/gnadd prime` in any folder lists every folder's work.
 
 **The `Worktree setup:` line.** A `Worktree setup: <command>` line in the
 conventions file (`CLAUDE.md` or `AGENTS.md`) says how to make a fresh
-folder runnable, and `/init-gnadd` offers to write it. `start` runs it once, the first time an issue starts in a
+folder runnable, and `/gnadd init` offers to write it. `start` runs it once, the first time an issue starts in a
 fresh linked folder, and prints `setup=ran`. A failure halts with
 `state=SETUP_FAILED` before any code is written, and the next `start` in
 that folder retries it. `quickfix start` does not run it. With no line,
@@ -558,12 +558,12 @@ each; it changes nothing on its own. The recipes:
   branch, verifies the bookmark, then realigns `main` to origin, lossless by
   construction, and it never uses `reset`. You end up standing on the rescue
   branch, and doctor prints its three exits: with a `quickfix/<slug>` name,
-  `/quickfix-gnadd` ships it as-is, or open an issue and `gnadd.sh start <N>
+  `/gnadd quickfix` ships it as-is, or open an issue and `gnadd.sh start <N>
   <slug> --from <branch>` renames it into the issue branch, or `gnadd.sh drop
   <branch>` discards it (it lists the commits and deletes only with `--yes`).
 - **Stashed work you forgot about:** `git stash branch rescue/<desc>` turns the
   newest stash into a visible branch.
-- **Dirty tree on `main`:** `/start-issue-gnadd` carries it onto a fresh issue branch.
+- **Dirty tree on `main`:** `/gnadd start` carries it onto a fresh issue branch.
 - **Detached HEAD:** `git switch -c rescue/<desc>` makes the commits a real branch.
 - **Leftover issue branches** from an interrupted cleanup: doctor identifies
   them; `gnadd.sh cleanup <pr> <branch>` deletes only after GitHub confirms the
@@ -617,11 +617,11 @@ The skills table in [README.md](README.md) is the one list: every skill, how
 it is invoked, and what it does. Each skill's source is `skills/<name>/SKILL.md`.
 What the table does not say: the operational skills (the ones that touch git)
 run their mechanics through the bundled `gnadd.sh` script, never improvised
-commands. `vision-gnadd` sits before the loop and touches no git. `help-gnadd`
-provides lightweight workflow orientation, and `audit-gnadd` reviews alignment
+commands. `/gnadd vision` sits before the loop and touches no git. `/gnadd help`
+provides lightweight workflow orientation, and `/gnadd audit` reviews alignment
 when adopting or realigning a repo. Every skill can be invoked by name, and
 most also let the agent pick them up unprompted when a request matches (for
-example `commit-gnadd` on "commit this" or `help-gnadd` on a workflow-shaped
+example `/gnadd checkpoint` on "commit this" or `/gnadd help` on a workflow-shaped
 question). `yolo-gnadd` alone sets `disable-model-invocation: true`, so it
 runs only when invoked by name. All are global
 when installed with `-g`.
@@ -632,14 +632,14 @@ when installed with `-g`.
   in conversation during work, not upfront in the spec. The exception is a Context
   section (orientation, not instructions).
 - **Acceptance criteria are the definition of done.** They state observable conditions
-  a reviewer could check *without reading the code*. They are written in `new-issue-gnadd`,
-  surfaced in `start-issue-gnadd`, and verified in `resolve-issue-gnadd`: the same contract,
+  a reviewer could check *without reading the code*. They are written in `/gnadd new-issue`,
+  surfaced in `/gnadd start`, and verified in `/gnadd ship`: the same contract,
   carried end to end.
 - **Vertical slices over horizontal layers.** Each issue delivers a thin, end-to-end,
   observable behavior. "Users can search and see results", not "build the search
   data layer."
-- **Context is loaded on demand, not speculatively.** `prime-gnadd` gives the map.
-  `start-issue-gnadd` gives the terrain. Source files are read when the work needs them.
+- **Context is loaded on demand, not speculatively.** `/gnadd prime` gives the map.
+  `/gnadd start` gives the terrain. Source files are read when the work needs them.
 - **The PR is the record of what actually shipped.** If the outcome diverged from the
   issue, the PR body says so. Implementation *decisions* belong here too: this is how
   reasoning made in chat survives into git.
@@ -649,12 +649,12 @@ when installed with `-g`.
 ### The lifecycle
 
 ```
-/prime-gnadd            → orient: where things stand, what's behind, what's open (phase, questions, folders)
-/new-issue-gnadd        → capture intent as a behavioral spec + acceptance criteria, in the open phase
-/start-issue-gnadd <N>  → branch off main (origin/main if another folder holds main), load the spec, propose plan, get approval
-  …rounds: build a slice, /commit-gnadd (pushes, posts a round comment), try the preview, give feedback (recorded on the issue)…
-/resolve-issue-gnadd    → verify against criteria → tests → PR → check mergeability + CI → merge → clean up (a worktree folder parks) → ask if an emptied phase is done
-/prime-gnadd            → next session: your merged PR shows as shipped, pick the next issue
+/gnadd prime            → orient: where things stand, what's behind, what's open (phase, questions, folders)
+/gnadd new-issue        → capture intent as a behavioral spec + acceptance criteria, in the open phase
+/gnadd start <N>  → branch off main (origin/main if another folder holds main), load the spec, propose plan, get approval
+  …rounds: build a slice, /gnadd checkpoint (pushes, posts a round comment), try the preview, give feedback (recorded on the issue)…
+/gnadd ship    → verify against criteria → tests → PR → check mergeability + CI → merge → clean up (a worktree folder parks) → ask if an emptied phase is done
+/gnadd prime            → next session: your merged PR shows as shipped, pick the next issue
 ```
 
 With several issues in flight, each runs this lifecycle in its own worktree
@@ -677,7 +677,7 @@ folder (Part 2, "Two issues at once: one worktree folder each").
 - There is **no local rebase** before merging (see Part 5 for why). GitHub computes
   mergeability; if a real conflict exists, it is handed to the user, never auto-resolved.
 - Every merged PR is a rollback unit: `git revert <merge-hash>` undoes one feature.
-  `resolve-issue-gnadd` reports that hash at merge time for exactly this reason.
+  `/gnadd ship` reports that hash at merge time for exactly this reason.
 - Merged branches auto-delete on GitHub; local cleanup is gated on GitHub
   confirming the merge.
 
@@ -719,15 +719,15 @@ Caught by the skills: you'll be stopped and offered a safe path, so these are
 recoverable, not catastrophic:
 
 - **Editing before starting the issue.** You open the project, change files while on `main`,
-  then remember `/start-issue-gnadd`. The skill carries your changes onto the new issue branch
+  then remember `/gnadd start`. The skill carries your changes onto the new issue branch
   rather than committing them to `main`. The most likely mistake, fully recoverable.
   The carry needs `main` checked out in this folder: a linked worktree folder
   parked off `main` has no scripted carry yet.
-- **"Commit this" while on `main`.** `commit-gnadd` stops and asks; it won't quietly put work
+- **"Commit this" while on `main`.** `/gnadd checkpoint` stops and asks; it won't quietly put work
   on local `main`.
-- **Running `/resolve-issue-gnadd` on the wrong branch.** The skill verifies the branch before
+- **Running `/gnadd ship` on the wrong branch.** The skill verifies the branch before
   committing or pushing anything; from `main` it refuses outright.
-- **A diverged `main`, however it happened.** `prime-gnadd`, `start-issue-gnadd`, and `resolve-issue-gnadd`
+- **A diverged `main`, however it happened.** `/gnadd prime`, `/gnadd start`, and `/gnadd ship`
   all detect it and stop; every pull onto `main` is fast-forward-only.
 - **Reaching for a branch another folder holds.** With issues in parallel
   folders, a command that needs such a branch halts with
@@ -798,7 +798,7 @@ instructions. The server can reject both outright, which converts a diverged loc
 than a convention. PR_BODY as the squash message also puts the PR's decision record
 into git history itself, strengthening "the PR is the record."
 **Note:** this supersedes the old habit of committing small doc fixes directly to
-`main`. When the loop feels too heavy for a typo, the fast path is `quickfix-gnadd`
+`main`. When the loop feels too heavy for a typo, the fast path is `/gnadd quickfix`
 (one trivial change through a CI-gated PR, no issue). Build the fast path, don't
 keep the side door.
 
@@ -817,7 +817,7 @@ unchanged; rescue-main achieves realignment without any history-destroying
 operation.
 
 ### No local rebase before merging
-**Decision:** `resolve-issue-gnadd` does not rebase the issue branch onto main. It pushes,
+**Decision:** `/gnadd ship` does not rebase the issue branch onto main. It pushes,
 opens a PR, and lets GitHub's squash-merge apply the work as one commit on current main.
 Conflicts are detected via `gh pr view --json mergeable` and handed to the human.
 **Why:** Squash-merge already produces one commit per feature on top of latest main, so
@@ -838,7 +838,7 @@ offending line. Mitigation is detailed PR bodies, so the squash commit is
 self-documenting. For a small repo's scale, bisect is rare and the tradeoff is worth it.
 
 ### `git branch -D` (not `-d`) after merge, gated on a merge check
-**Decision:** `resolve-issue-gnadd` cleanup deletes the branch with `-D` (force), but only
+**Decision:** `/gnadd ship` cleanup deletes the branch with `-D` (force), but only
 after confirming via `gh pr view --json state,mergedAt` that the PR actually merged.
 **Why:** After a *squash*-merge, the branch's commits are not ancestors of main, so git's
 safe delete (`-d`) refuses every time: it would fail on every successful resolve. `-D`
@@ -847,7 +847,7 @@ if the PR merged, the work is on main, so the branch is genuinely redundant.
 **Do not** revert this to `-d`; it will break on every merge.
 
 ### Main-safety: stop only on the *dangerous* divergence direction
-**Decision:** After merge, `resolve-issue-gnadd` pulls main when "behind," and stops only when
+**Decision:** After merge, `/gnadd ship` pulls main when "behind," and stops only when
 `git log origin/main..main` (local-ahead) shows commits.
 **Why:** A naive check that stops whenever local and origin differ would halt on *every*
 merge, because being behind by the just-merged commit always shows a difference. That
@@ -857,22 +857,22 @@ origin lacks (`origin/main..main` non-empty); being behind (`main..origin/main`
 non-empty) is the normal, safe, fast-forwardable state. Verified empirically.
 **Companion hard rule:** never `git reset` on main to discard commits, in any form.
 **Extended (2026-06):** the behind-vs-diverged classification now runs at **every** main
-touchpoint, not just resolve time: `prime-gnadd` reports divergence as a prominent warning,
-`start-issue-gnadd` classifies before its fresh-start pull, and all pulls onto `main` (and
+touchpoint, not just resolve time: `/gnadd prime` reports divergence as a prominent warning,
+`/gnadd start` classifies before its fresh-start pull, and all pulls onto `main` (and
 onto issue branches at resume) use `--ff-only`, so a merge commit on main is
 mechanically impossible even if a classification step is somehow missed.
 
 ### Skills verify the *branch*, not just the issue
-**Decision:** `resolve-issue-gnadd` refuses to run from `main` or detached HEAD and requires an
-explicit, working-tree-safe switch to an issue branch. `commit-gnadd` stops and requires
-explicit confirmation before committing on `main` or in detached HEAD. `start-issue-gnadd`
+**Decision:** `/gnadd ship` refuses to run from `main` or detached HEAD and requires an
+explicit, working-tree-safe switch to an issue branch. `/gnadd checkpoint` stops and requires
+explicit confirmation before committing on `main` or in detached HEAD. `/gnadd start`
 never commits rescued changes to `main`: a dirty tree on `main` at fresh start is
 carried onto the new issue branch via `checkout -b` (which preserves the working tree).
-**Why:** The original `resolve-issue-gnadd` asked "which issue?" when the branch didn't match,
+**Why:** The original `/gnadd ship` asked "which issue?" when the branch didn't match,
 then operated on the *current* branch anyway. Invoked from `main`, that path would
 commit and push directly to `origin/main`, shipping unreviewed work around the PR gate:
 the only such path in the system, reachable by one wrong answer to an innocuous
-question. Likewise `commit-gnadd`, the only auto-triggerable skill, could create local-main
+question. Likewise `/gnadd checkpoint`, the only auto-triggerable skill, could create local-main
 divergence from a casual "commit this." The fix is one idea applied everywhere: **a
 skill must confirm it is standing in the right place before it writes.** The dirty-main
 carry exists because "started editing before starting the issue" is the most likely
@@ -880,34 +880,34 @@ human mistake in the whole workflow, and `checkout -b` from main is a provably l
 rescue for it.
 
 ### Acceptance criteria must be behavioral, not implementation
-**Decision:** `new-issue-gnadd` writes acceptance criteria as observable conditions checkable
+**Decision:** `/gnadd new-issue` writes acceptance criteria as observable conditions checkable
 without reading code; mechanisms are explicitly disallowed.
 **Why:** Criteria are where "how" tries to sneak past the "what-not-how" principle.
 "Results appear within 1 second" is a fine criterion; "uses a debounced input" is
 implementation leaking in. Keeping criteria behavioral preserves the core principle
-while still giving `resolve-issue-gnadd` something concrete to verify against.
+while still giving `/gnadd ship` something concrete to verify against.
 
-### `commit-gnadd` deliberately does NOT cross-check against the issue spec
+### `/gnadd checkpoint` deliberately does NOT cross-check against the issue spec
 **Decision:** Drift-detection (does this change match the issue?) lives in
-`resolve-issue-gnadd`, not `commit-gnadd`.
-**Why:** `commit-gnadd` is the highest-frequency action; its value is being fast and
+`/gnadd ship`, not `/gnadd checkpoint`.
+**Why:** `/gnadd checkpoint` is the highest-frequency action; its value is being fast and
 predictable. Adding issue-fetching and drift-reasoning to every checkpoint commit would
 add friction and constant false positives (mid-work commits legitimately touch
 not-yet-on-spec scaffolding). Drift is caught once, at resolve time, before it ships.
 
-### `start-issue-gnadd` checks the working tree *before* any checkout
+### `/gnadd start` checks the working tree *before* any checkout
 **Decision:** The in-progress-work safety check runs before resuming or creating any
 branch, including before checking out an existing issue branch.
 **Why:** An earlier ordering checked out the resume branch first, which could fail or
 silently carry uncommitted changes onto the wrong branch, the quiet-data-movement bug
 the whole workflow is meant to design out. Protecting the working tree first closes it.
 
-### prime-gnadd fetches remote state (and stays read-only)
-**Decision:** `prime-gnadd` runs `git fetch --prune` and surfaces behind-count, divergence,
+### /gnadd prime fetches remote state (and stays read-only)
+**Decision:** `/gnadd prime` runs `git fetch --prune` and surfaces behind-count, divergence,
 stashes, and open PRs.
-**Why:** Without a fetch, prime-gnadd reports a stale local cache, invisible to collaborators'
+**Why:** Without a fetch, /gnadd prime reports a stale local cache, invisible to collaborators'
 pushes and blind to local main being behind. `fetch --prune` updates remote-tracking
-refs only; it touches no working files or branches, so it honors prime-gnadd's read-only
+refs only; it touches no working files or branches, so it honors /gnadd prime's read-only
 contract.
 
 ### YOLO mode trades the pre-merge human review, deliberately (2026-07)
@@ -1142,10 +1142,10 @@ so a folder left behind by finished work does not sit unnoticed.
 ### Issue relationships are GitHub links, never prose (2026-11, #138, #139)
 
 **Decision:** a dependency, a parent, or a sub-issue between issues is
-recorded only as GitHub's native link. `/new-issue-gnadd` suggests likely
+recorded only as GitHub's native link. `/gnadd new-issue` suggests likely
 links from the open issues and records the ones the user confirms. Body text
 may explain a dependency, only on the waiting issue, and never stands in for
-the link. `/prime-gnadd` reads assignees and links from the issue list
+the link. `/gnadd prime` reads assignees and links from the issue list
 (`blockedBy`, `blocking`, `parent`, `subIssuesSummary`) and open PRs'
 closing references, and never parses prose. An issue with nothing to show
 prints exactly as before, so a solo repo's snapshot does not change. The
@@ -1169,13 +1169,13 @@ suggestions.
 - **`update-pr`** (respond to PR review feedback): build when a collaborator first
   requests changes and the real shape is known. A separate need from `update-issue`.
   (The narrower "merge the PR I left open yesterday" case is already covered:
-  `resolve-issue-gnadd` detects an existing open PR and resumes at the merge gate.)
-- **`quick`**: landed as `quickfix-gnadd` (2026-07): the micro-task overhead
+  `/gnadd ship` detects an existing open PR and resumes at the merge gate.)
+- **`quick`**: landed as `/gnadd quickfix` (2026-07): the micro-task overhead
   trigger fired in practice. One trivial change per invocation, no issue (the PR
   is the record), with a deterministic guard (small diffs only; never `bin/`,
   `scripts/`, `.github/`, or `gnadd.sh` copies) and a CI-gated squash merge
   enforced in the script. A fast path *through* the safety rails, not around them.
-- **Hard CI gate** in `resolve-issue-gnadd`: landed. `gnadd.sh ship merge`
+- **Hard CI gate** in `/gnadd ship`: landed. `gnadd.sh ship merge`
   refuses unless every check GitHub reports has passed (pending or not
   started yet halts with `CHECKS_PENDING`, a failure with `CHECK_FAILED`, a
   project with no CI at all with `NO_CHECKS`), and `--no-check` is the

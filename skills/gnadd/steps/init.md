@@ -1,16 +1,3 @@
----
-name: init-gnadd
-description: >-
-  Bootstrap a project onto GNADD using the bundled gnadd script and gh: turn on
-  the server-side rails (squash-only merges, PR-required main), write the
-  conventions file (CLAUDE.md or AGENTS.md) that points agents at GNADD and
-  carries the preview launch line, land init's own files on main through a
-  PR, and report what was set up and what is still the user's to do. Safe to
-  rerun. Use when the user wants to set up a
-  new repo for GNADD, initialize the workflow, or add the rails and
-  conventions to an existing repo.
----
-
 # Init
 
 Set a repo up to run GNADD. Two things come out of it: GitHub enforces the
@@ -20,9 +7,9 @@ state. Rerunning reports what already holds and changes nothing that matches.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked
-with `/init-gnadd`, stop before running commands. Briefly explain why
-bootstrapping appears useful and ask: "Run `/init-gnadd` now?" Proceed only
+If this step was auto-selected from context rather than explicitly invoked
+with `/gnadd init`, stop before running commands. Briefly explain why
+bootstrapping appears useful and ask: "Run `/gnadd init` now?" Proceed only
 after confirmation.
 
 ## GNADD Invariants
@@ -32,15 +19,15 @@ after confirmation.
   a ruleset on `main` requiring a PR and blocking force pushes and deletion.
 - The conventions file is a pointer, not a copy of the guide or the skills. It
   holds no task state and nothing an agent must keep updated.
-- The repo must already exist on GitHub. This skill does not create it.
-- For broader workflow guidance, use `help-gnadd`.
+- The repo must already exist on GitHub. This step does not create it.
+- For broader workflow guidance, use `/gnadd help`.
 
 ## Mechanics
 
-All mechanics run through the bundled script, `gnadd.sh` in this skill's
+All mechanics run through the bundled script, `gnadd.sh` in the gnadd skill's
 directory. When it exits with `state=<NAME>`, that is a human decision point:
 have the conversation, never work around it. If the script is missing, stop
-and tell the user to reinstall the GNADD skills per help-gnadd's Install &
+and tell the user to reinstall the GNADD skills per /gnadd help's Install &
 Update guidance.
 
 ## 1. Confirm The Remote
@@ -169,7 +156,7 @@ Local `main` is never touched. Handle the outcomes:
   `state=CHECK_FAILED` is a stop: the project's test command failed on a
   clean checkout, and the user decides.
 
-  The other halts on this path follow resolve-issue-gnadd steps 6 and 8.
+  The other halts on this path follow /gnadd ship steps 6 and 8.
   `ship merge`, with nothing merged: `PR_NOT_FOUND` (wrong number),
   `PR_NOT_OPEN` (already merged or closed: say which), `PR_CONFLICTING`
   (the user resolves it, never the agent), `MERGEABILITY_UNKNOWN` (wait and
@@ -215,11 +202,11 @@ State plainly, in two lists:
   still gates it).
 - **Still yours:** any file init left uncommitted (from the last
   `uncommitted=` line; say "none" when it is none), CI if it was not
-  requested, `VISION.md` (offer to run `/vision-gnadd` next, and do not run
-  it unasked), and the first issues via `/new-issue-gnadd`.
+  requested, `VISION.md` (offer to run `/gnadd vision` next, and do not run
+  it unasked), and the first issues via `/gnadd new-issue`.
 
 ## Closing Guidance
 
-At natural completion, nudge toward `/vision-gnadd` for a project that has no
-`VISION.md` yet, or `/new-issue-gnadd` for one that does. On a `state=` halt,
+At natural completion, nudge toward `/gnadd vision` for a project that has no
+`VISION.md` yet, or `/gnadd new-issue` for one that does. On a `state=` halt,
 nudge only toward resolving it.

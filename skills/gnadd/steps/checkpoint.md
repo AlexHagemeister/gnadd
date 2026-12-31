@@ -1,9 +1,3 @@
----
-name: commit-gnadd
-description: Make atomic git commits during active development. Use when the user invokes /commit-gnadd or asks to commit, save progress, checkpoint work, or create a git commit; reviews changes, confirms staging, writes a conventional commit message, creates the commit, and reports the result.
-disable-model-invocation: false
----
-
 # Commit
 
 Make an atomic git commit during active development. Work with the current branch and integrate with issue branches when applicable.
@@ -13,23 +7,23 @@ Do not stage files, amend, push, stash, or clean up without user approval where 
 ## GNADD Invariants
 
 - Commits are visible save points during issue work; keep them atomic and recoverable.
-- `commit-gnadd` can trigger from casual phrasing, so it must guard against accidental commits on `main`, `master`, or detached HEAD.
-- Do not cross-check issue completion here; drift and acceptance criteria verification belong to `resolve-issue-gnadd`.
-- For broader workflow or file-hygiene guidance, use `help-gnadd`.
+- `/gnadd checkpoint` can trigger from casual phrasing, so it must guard against accidental commits on `main`, `master`, or detached HEAD.
+- Do not cross-check issue completion here; drift and acceptance criteria verification belong to `/gnadd ship`.
+- For broader workflow or file-hygiene guidance, use `/gnadd help`.
 
 ## 1. Branch Guard (before anything else)
 
-Run the guard from the bundled script (`gnadd.sh` in this skill's directory; if missing, stop and have the user reinstall the GNADD skills per help-gnadd's Install & Update guidance — `npx skills update -y` in the scope used at install, or `scripts/sync.sh` for local-checkout installs):
+Run the guard from the bundled script (`gnadd.sh` in the gnadd skill's directory; if missing, stop and have the user reinstall the GNADD skills per /gnadd help's Install & Update guidance — `npx skills update -y` in the scope used at install, or `scripts/sync.sh` for local-checkout installs):
 
 ```bash
 bash "<skill-dir>/gnadd.sh" guard-commit
 ```
 
-- **`state=ON_MAIN`:** stop. This workflow routes work through issue branches; committing to local `main` creates the exact local-ahead divergence the other skills halt on as dangerous. Say so plainly, and offer: switch to or start an issue branch (suggest `/start-issue-gnadd` — it can carry uncommitted changes onto the new branch safely), or — only with the user's explicit confirmation — commit to `main` anyway with raw git.
+- **`state=ON_MAIN`:** stop. This workflow routes work through issue branches; committing to local `main` creates the exact local-ahead divergence the other steps halt on as dangerous. Say so plainly, and offer: switch to or start an issue branch (suggest `/gnadd start` — it can carry uncommitted changes onto the new branch safely), or — only with the user's explicit confirmation — commit to `main` anyway with raw git.
 - **`state=DETACHED_HEAD`:** stop. Commits made in detached HEAD belong to no branch and are easy to lose permanently. Recommend creating a branch first (`git switch -c <name>`); proceed only on explicit confirmation.
 - **Success:** the output includes `issue=<N>` when on an issue branch — use it for the message convention below.
 
-This guard matters because `commit-gnadd` is the one skill that can auto-trigger from casual phrasing ("commit this") — it must not be an unguarded path onto `main`.
+This guard matters because `/gnadd checkpoint` is a step that can auto-trigger from casual phrasing ("commit this") — it must not be an unguarded path onto `main`.
 
 ## 2. Review Changes
 
@@ -153,10 +147,10 @@ After reporting the commit, check whether work remains:
 git status --porcelain
 ```
 
-**Still dirty:** nudge toward continuing implementation or `/commit-gnadd` again — not `/resolve-issue-gnadd`.
+**Still dirty:** nudge toward continuing implementation or `/gnadd checkpoint` again — not `/gnadd ship`.
 
-**Clean on an issue branch:** nudge toward continuing work; offer `/resolve-issue-gnadd` only as a secondary option ("when you feel done"), never as the primary suggestion.
+**Clean on an issue branch:** nudge toward continuing work; offer `/gnadd ship` only as a secondary option ("when you feel done"), never as the primary suggestion.
 
-**Clean, not on an issue branch:** suggest `/start-issue-gnadd` if appropriate.
+**Clean, not on an issue branch:** suggest `/gnadd start` if appropriate.
 
-Keep it to a sentence or two with invitational options. Do not verify acceptance criteria here — that belongs to `resolve-issue-gnadd`.
+Keep it to a sentence or two with invitational options. Do not verify acceptance criteria here — that belongs to `/gnadd ship`.

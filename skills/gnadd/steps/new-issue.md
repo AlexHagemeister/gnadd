@@ -1,23 +1,17 @@
----
-name: new-issue-gnadd
-description: Draft GitHub issues from natural language descriptions. Use when the user describes new work, asks to capture a backlog item, or needs a behavior-focused GitHub issue; interviews for requirements as needed, confirms the draft, and creates the issue via GitHub CLI after approval.
-disable-model-invocation: false
----
-
 # New Issue
 
 Write GitHub issues from natural language descriptions. After the user approves the draft, create the issue with `gh`.
 
 ## Auto-Invocation Gate
 
-If this skill was auto-selected from context rather than explicitly invoked with `/new-issue-gnadd`, stop before interviewing or drafting. Briefly explain why capturing a GitHub issue appears useful and ask: "Run `/new-issue-gnadd` now?" Proceed only after confirmation.
+If this step was auto-selected from context rather than explicitly invoked with `/gnadd new-issue`, stop before interviewing or drafting. Briefly explain why capturing a GitHub issue appears useful and ask: "Run `/gnadd new-issue` now?" Proceed only after confirmation.
 
 ## GNADD Invariants
 
 - Issues are the backlog and the working spec; do not create or update markdown task lists as a substitute.
 - Capture intent as observable behavior: what changes, why it matters, and what proves it is done.
 - Prefer thin vertical slices over broad plans or horizontal implementation layers.
-- For broader workflow or file-hygiene guidance, use `help-gnadd`.
+- For broader workflow or file-hygiene guidance, use `/gnadd help`.
 
 ## Creation Mode
 
@@ -42,8 +36,8 @@ Interview the user relentlessly until every detail needed for a quality, actiona
 
 ### Entry mode
 
-- **Mid-conversation:** `/new-issue-gnadd` during an existing discussion. Mine the conversation for problem, outcome, scope, and criteria. Do not ask the user to re-describe what was just discussed. Interview only for **outstanding gaps** — ambiguities, missing boundaries, unstated acceptance conditions, or unresolved scope forks. If the user adds a scoping note, use it to narrow the issue.
-- **Cold start:** `/new-issue-gnadd` with little or no context (e.g. a fresh chat). Run a **full extraction interview** from scratch. Treat a brief description as a starting point, not a complete spec.
+- **Mid-conversation:** `/gnadd new-issue` during an existing discussion. Mine the conversation for problem, outcome, scope, and criteria. Do not ask the user to re-describe what was just discussed. Interview only for **outstanding gaps** — ambiguities, missing boundaries, unstated acceptance conditions, or unresolved scope forks. If the user adds a scoping note, use it to narrow the issue.
+- **Cold start:** `/gnadd new-issue` with little or no context (e.g. a fresh chat). Run a **full extraction interview** from scratch. Treat a brief description as a starting point, not a complete spec.
 
 ### What must be resolved
 
@@ -201,9 +195,9 @@ After approval and creation confirmation, create the issue via `gh`.
    gh label list --search "<label>" --json name --jq '.[].name' | grep -qx "<label>" \
      || gh label create "<label>"
   ```
-2. Check for an open phase and offer to attach the issue to it (one question, attaching is the default; skip the question when `phase=none`). Run it once per session, not once per issue: the phase does not change between issues drafted in the same sitting. This skill does not bundle the script; `prime-gnadd` does, and it is installed alongside this one:
+2. Check for an open phase and offer to attach the issue to it (one question, attaching is the default; skip the question when `phase=none`). Run it once per session, not once per issue: the phase does not change between issues drafted in the same sitting.:
   ```bash
-   bash "<prime-gnadd skill-dir>/gnadd.sh" phase status
+   bash "<skill-dir>/gnadd.sh" phase status
   ```
 3. Create the issue, with `--milestone "<phase title>"` when the user accepted the attach, and the confirmed links in the same call (comma-separated numbers):
   ```bash
@@ -230,6 +224,6 @@ Confirm with the issue number and URL, and any links as read back.
 
 Offer a brief next-step nudge only after finalization — not during extraction, at the review gate, or while awaiting creation confirmation.
 
-Nudge toward `/start-issue-gnadd <N>` as the primary next step. If the user was capturing side work mid-session, offer returning to that work as an alternative.
+Nudge toward `/gnadd start <N>` as the primary next step. If the user was capturing side work mid-session, offer returning to that work as an alternative.
 
 Keep it to a sentence or two with invitational options.

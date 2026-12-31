@@ -972,7 +972,7 @@ cmd_quickfix_guard() {
   file_count="$(printf '%s' "$files" | grep -c . || true)"
 
   # A newly added VISION.md is exempt from the line budget: it is the intent
-  # document vision-gnadd writes, touches no code, and any real one is longer
+  # document /gnadd vision writes, touches no code, and any real one is longer
   # than the budget. Editing an existing VISION.md stays under the budget.
   local exempt=""
   if { git diff --name-status "$base...HEAD" 2>/dev/null; git diff --name-status HEAD 2>/dev/null; } | grep -qE '^A[[:space:]]+VISION\.md$'; then
@@ -1089,14 +1089,14 @@ cmd_doctor() {
       note "recipe: gnadd doctor --rescue-main quickfix/<slug>   (or rescue/<desc>)"
       note "  moves the stray commits to a rescue branch (lossless), realigns $MAIN to origin/$MAIN"
       note "  without any reset, and leaves you on the rescue branch. A quickfix/ name lets"
-      note "  /quickfix-gnadd ship it as-is; any name can become an issue branch or be dropped"
+      note "  /gnadd quickfix ship it as-is; any name can become an issue branch or be dropped"
     fi
   fi
 
   if [ "$br" = "$MAIN" ] && tree_dirty; then
     findings=$((findings+1))
     say "finding=DIRTY_TREE_ON_MAIN"
-    note "recipe: /start-issue-gnadd carries these changes onto a fresh issue branch losslessly"
+    note "recipe: /gnadd start carries these changes onto a fresh issue branch losslessly"
   fi
 
   local stashes; stashes=$(git stash list | wc -l | tr -d ' ')
@@ -1179,7 +1179,7 @@ doctor_rescue_main() {
   note "stray commits preserved on '$rescue'; you are standing on it. Never push them to $MAIN directly"
   note "next step, one of:"
   if [[ "$rescue" =~ ^quickfix/ ]]; then
-    note "  land as a quickfix:   /quickfix-gnadd (the branch already has a quickfix/ name; 'gnadd quickfix ship' accepts it)"
+    note "  land as a quickfix:   /gnadd quickfix (the branch already has a quickfix/ name; 'gnadd quickfix ship' accepts it)"
   else
     note "  land as a quickfix:   not with this name (quickfix ship wants quickfix/<slug>); next time rescue onto one"
   fi
@@ -1565,7 +1565,7 @@ cmd_round_feedback() {
   fi
   round_load "$ISSUE_NUM"
   local n="$ROUND_N"
-  [ "$n" -gt 0 ] || die_state NO_ROUNDS "issue #$ISSUE_NUM has no round comment yet; feedback answers a round, post one first (commit-gnadd)"
+  [ "$n" -gt 0 ] || die_state NO_ROUNDS "issue #$ISSUE_NUM has no round comment yet; feedback answers a round, post one first (/gnadd checkpoint)"
   [ "$ROUND_LAST" != "feedback" ] || die_state FEEDBACK_RECORDED "round $n's feedback is already on the record; a new round comes first, then its feedback"
   local body; body="$(mktemp)"
   {
@@ -2088,8 +2088,8 @@ $CONV_START
 
 This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
 branches, PRs, and git history are the sole system of record. No task files,
-no progress notes. Start every session with \`/prime-gnadd\`. Every change
-lands through an issue, a branch, and a PR, or through \`/quickfix-gnadd\` for
+no progress notes. Start every session with \`/gnadd prime\`. Every change
+lands through an issue, a branch, and a PR, or through \`/gnadd quickfix\` for
 a trivial one. Project intent lives in \`VISION.md\` when present.
 
 Preview launch: ${1:-$CONV_PLACEHOLDER}

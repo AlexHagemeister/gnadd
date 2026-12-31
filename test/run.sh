@@ -638,7 +638,7 @@ echo x > local.txt && git_q add local.txt && git_q commit -m "stray commit"
 run doctor --rescue-main quickfix/stray
 expect_status 0 "$ST"
 expect_contains "rescued=true"
-expect_contains "/quickfix-gnadd"
+expect_contains "/gnadd quickfix"
 expect_contains "gnadd start <N> <slug> --from quickfix/stray"
 expect_contains "gnadd drop quickfix/stray"
 run quickfix ship
@@ -2793,7 +2793,7 @@ expect_contains "conventions=created"
 expect_contains "preview=npm run dev"
 OUT="$(cat AGENTS.md)"
 expect_contains "<!-- gnadd:conventions -->"
-expect_contains "/prime-gnadd"
+expect_contains "/gnadd prime"
 expect_contains "Preview launch: npm run dev"
 fi
 
@@ -3040,15 +3040,11 @@ git diff --quiet HEAD -- CLAUDE.md && ok || fail "CLAUDE.md not committed"
 fi
 
 if t skill_copies_in_sync; then CURRENT=skill_copies_in_sync
-for skill in prime-gnadd start-issue-gnadd commit-gnadd resolve-issue-gnadd quickfix-gnadd yolo-gnadd init-gnadd; do
-  if [ ! -f "$ROOT/skills/$skill/gnadd.sh" ]; then
-    fail "skills/$skill/gnadd.sh missing, run scripts/build.sh"
-  elif ! diff -q "$ROOT/bin/gnadd" "$ROOT/skills/$skill/gnadd.sh" >/dev/null; then
-    fail "skills/$skill/gnadd.sh out of sync with bin/gnadd, run scripts/build.sh"
-  else
-    ok
-  fi
-done
+if ! diff -q "$ROOT/bin/gnadd" "$ROOT/skills/gnadd/gnadd.sh" >/dev/null 2>&1; then
+  fail "skills/gnadd/gnadd.sh missing or out of sync with bin/gnadd, run scripts/build.sh"
+else ok; fi
+# One copy only: yolo-gnadd runs the gnadd skill's copy.
+[ "$(find "$ROOT/skills" -name gnadd.sh | wc -l | tr -d ' ')" = 1 ] && ok || fail "more than one gnadd.sh under skills/"
 fi
 
 if t plugin_manifests; then CURRENT=plugin_manifests
@@ -3084,16 +3080,23 @@ else
 fi
 fi
 
-if t skill_self_refs_have_a_copy; then CURRENT=skill_self_refs_have_a_copy
-# A SKILL.md that tells the agent to run gnadd.sh from its own directory must
-# ship the script there. A skill without a copy (new-issue, vision, help,
-# audit) names the sibling that has one: "<prime-gnadd skill-dir>/gnadd.sh".
-for dir in "$ROOT"/skills/*/; do
-  name="$(basename "$dir")"
-  if grep -q '<skill-dir>/gnadd.sh' "$dir/SKILL.md" && [ ! -f "$dir/gnadd.sh" ]; then
-    fail "skills/$name/SKILL.md runs <skill-dir>/gnadd.sh but the build does not copy the script there (add it to scripts/build.sh, or name the prime-gnadd copy)"
-  else ok; fi
+if t skill_file_refs_exist; then CURRENT=skill_file_refs_exist
+# The hub names every step file and every step file is in the hub, every step
+# is offered in argument-hint, and every relative path yolo-gnadd loads is real.
+HUB="$ROOT/skills/gnadd/SKILL.md"
+for f in "$ROOT"/skills/gnadd/steps/*.md; do
+  step="$(basename "$f" .md)"
+  grep -qF "| \`$step\` | [steps/$step.md](steps/$step.md) |" "$HUB" && ok || fail "steps/$step.md is missing from the hub's table"
+  grep "^argument-hint:" "$HUB" | grep -qE "[^a-z-]$step[^a-z-]" && ok || fail "step $step is missing from argument-hint"
 done
+for p in $(grep -oE '\(steps/[a-z-]+\.md\)' "$HUB" | tr -d '()'); do
+  [ -f "$ROOT/skills/gnadd/$p" ] && ok || fail "the hub links $p, which does not exist"
+done
+for p in $(grep -oE '\.\./gnadd/[a-z/-]+\.md' "$ROOT/skills/yolo-gnadd/SKILL.md" | sort -u); do
+  [ -f "$ROOT/skills/yolo-gnadd/$p" ] && ok || fail "yolo-gnadd loads $p, which does not exist"
+done
+DESC="$(awk '/^description:/{f=1;next} /^[a-z-]+:/{f=0} f' "$HUB" | tr -s ' \n' ' ')"
+[ "${#DESC}" -le 1024 ] && ok || fail "the gnadd description is ${#DESC} characters, over the skill spec's 1024"
 fi
 
 if t mechanics_have_no_em_dash; then CURRENT=mechanics_have_no_em_dash
@@ -3106,17 +3109,22 @@ done
 fi
 
 if t docs_name_every_skill; then CURRENT=docs_name_every_skill
-# The README's skills table is the one list of skills (GNADD.md points at it).
-# Every skill on disk must be in it, and no doc may name a skill that is not on disk.
-for dir in "$ROOT"/skills/*/; do
-  name="$(basename "$dir")"
-  if grep -q "^| \`$name\`" "$ROOT/README.md"; then ok
-  else fail "skills/$name is missing from the README skills table"; fi
+# The README's table is the one list of steps (GNADD.md points at it). Every
+# step on disk must be in it, and no doc may name a step or skill that is gone.
+for f in "$ROOT"/skills/gnadd/steps/*.md; do
+  step="$(basename "$f" .md)"
+  if grep -qF "| \`$step\` |" "$ROOT/README.md"; then ok
+  else fail "step $step is missing from the README table"; fi
 done
+grep -qF "| \`yolo-gnadd\` |" "$ROOT/README.md" && ok || fail "yolo-gnadd is missing from the README table"
 for doc in README.md GNADD.md; do
   for name in $(grep -oE '[a-z]+(-[a-z]+)*-gnadd' "$ROOT/$doc" | sort -u); do
     if [ -d "$ROOT/skills/$name" ]; then ok
     else fail "$doc names '$name' but skills/$name does not exist"; fi
+  done
+  for step in $(grep -oE '\`/gnadd [a-z][a-z-]*' "$ROOT/$doc" | sed 's/.*gnadd //' | sort -u); do
+    if [ -f "$ROOT/skills/gnadd/steps/$step.md" ]; then ok
+    else fail "$doc names '/gnadd $step' but there is no such step"; fi
   done
 done
 fi
