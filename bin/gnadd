@@ -1347,16 +1347,24 @@ init_uncommitted() { # init's paths that are untracked or modified, one per line
   panel_uncommitted
 }
 
-panel_uncommitted() { # the shared settings file, only when the panel's own entry in it is what changed
-  local p=.claude/settings.json
-  if git ls-files --error-unmatch "$p" >/dev/null 2>&1; then
-    if git diff HEAD -- "$p" 2>/dev/null | grep -q '^[+-].*panel hook'; then printf '%s\n' "$p"; fi
-  elif panel_in "$p"; then printf '%s\n' "$p"; fi
+panel_uncommitted() { # the shared settings file, only when the panel's own entry is all that changed in it
+  # Anything else in there is the user's edit, and must not ride along.
+  local p now was='{}'; p=.claude/settings.json
+  command -v jq >/dev/null 2>&1 || return 0
+  if git cat-file -e "HEAD:$p" 2>/dev/null; then was="$(git show "HEAD:$p")"; fi
+  if [ -e "$p" ]; then now="$(cat "$p")"; else now='{}'; fi
+  [ "$now" != "$was" ] || return 0
+  [ "$(printf '%s' "$now" | jq -S . 2>/dev/null)" != "$(printf '%s' "$was" | jq -S . 2>/dev/null)" ] || return 0
+  [ "$(printf '%s' "$now" | jq -S "$PANEL_STRIP" 2>/dev/null)" = "$(printf '%s' "$was" | jq -S "$PANEL_STRIP" 2>/dev/null)" ] || return 0
+  printf '%s\n' "$p"
 }
 
 init_report_uncommitted() {
   local u; u="$(init_uncommitted | paste -sd, -)"
   say "uncommitted=${u:-none}"
+  if panel_in .claude/settings.json && [ -n "$(git status --porcelain -- .claude/settings.json)" ] && [ -z "$(panel_uncommitted)" ]; then
+    note ".claude/settings.json also holds other uncommitted changes, so init land will stop on it; commit or undo those first"
+  fi
   [ -n "$u" ] && note "land these on $MAIN with 'gnadd init land' (no issue needed; the PR is the record)"
   return 0
 }
@@ -1418,7 +1426,8 @@ is the record." >/dev/null
   pr_url="$("$GH" pr create --title "chore: land the GNADD init files" --body "Files: $list
 
 Written by \`gnadd init\` and \`gnadd conventions\`: the conventions file that
-points agents at GNADD, and the CI workflow when one was requested.
+points agents at GNADD, the CI workflow when one was requested, and the
+session panel's entry in .claude/settings.json when it was turned on or off.
 
 Quickfix: no issue; this PR is the record. Landed by \`gnadd init land\`." 2>/dev/null | grep -m1 -E '^https?://' || true)"
   [ -n "$pr_url" ] || die_state PR_CREATE_FAILED "commit and push landed on '$target' but gh pr create failed; create the PR by hand (gh pr create) and continue with ship merge"
@@ -2361,29 +2370,43 @@ $msgs"
 PANEL_WAIT="${GNADD_PANEL_WAIT:-4}"
 PANEL_MAX=9500 # Claude Code keeps 10,000 characters of a hook's text
 
-PANEL_QUERY='query($owner:String!,$name:String!,$cur:Int!,$has:Boolean!){
+# Two queries, side by side. Review status is slow to compute on a busy repo,
+# so PRs go alone and only 20 of them. Comments are read only where a question
+# can be: on items assigned to someone or labeled question.
+PANEL_ITEM='number title body authorAssociation author{login __typename}
+      assignees(first:10){nodes{login}} labels(first:10){nodes{name}} comments(last:30){nodes{...c}}'
+PANEL_COMMENT='fragment c on IssueComment{body authorAssociation author{login __typename}}'
+# shellcheck disable=SC2016 # $owner and the rest are GraphQL variables
+PANEL_QUERY_ISSUES='query($owner:String!,$name:String!,$cur:Int!,$has:Boolean!){
   viewer{login}
   repository(owner:$owner,name:$name){
     viewerPermission
     milestones(states:OPEN,first:5){nodes{title description issues{totalCount} closed:issues(states:CLOSED){totalCount}}}
     issue(number:$cur) @include(if:$has){number title state comments(last:100){nodes{...c}}}
     issues(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{
-      number title body authorAssociation author{login __typename}
-      assignees(first:10){nodes{login}} labels(first:10){nodes{name}}
-      blockedBy(first:20){nodes{number state}} comments(last:50){nodes{...c}}}}
-    pullRequests(states:OPEN,first:30,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{
-      number title body isDraft headRefName mergeable reviewDecision authorAssociation author{login __typename}
-      assignees(first:10){nodes{login}} labels(first:10){nodes{name}} comments(last:50){nodes{...c}}
-      commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}
-    merged:pullRequests(states:MERGED,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{headRefName}}
+      number title author{login} assignees(first:10){nodes{login}} labels(first:10){nodes{name}}
+      blockedBy(first:20){nodes{number state}}}}
+    assigned:issues(states:OPEN,first:20,filterBy:{assignee:"*"},orderBy:{field:UPDATED_AT,direction:DESC}){nodes{'"$PANEL_ITEM"'}}
+    labeled:issues(states:OPEN,first:20,labels:["question"],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{'"$PANEL_ITEM"'}}
+    merged:pullRequests(states:MERGED,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{headRefName headRefOid isCrossRepository}}
   }
-} fragment c on IssueComment{body authorAssociation author{login __typename}}'
+} '"$PANEL_COMMENT"
+# shellcheck disable=SC2016
+PANEL_QUERY_PRS='query($owner:String!,$name:String!){
+  repository(owner:$owner,name:$name){
+    pullRequests(states:OPEN,first:20,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{
+      isDraft headRefName isCrossRepository mergeable reviewDecision '"$PANEL_ITEM"'
+      commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}
+  }
+} '"$PANEL_COMMENT"
 
 # One tab row per fact. An empty field prints as "-", because read joins
 # empty fields. Rounds and questions use the same filters as `round list` and
-# `question list` (rkind, qrow), so the panel counts only what they count.
+# `question list` (rkind, qrow), so the panel counts only what they count. A
+# PR from a fork gets its branch as "login:branch", which no local branch can
+# match. Invisible and direction-changing characters are dropped.
 PANEL_JQ="$ROUND_JQ_DEF $QUESTION_JQ_DEF"'
-  def flat($n): (. // "") | gsub("[\\x00-\\x20\\x7f-\\x9f]+"; " ") | gsub("^ +| +$"; "")
+  def flat($n): (. // "") | gsub("[\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]"; "") | gsub("[\\x00-\\x20\\x7f-\\x9f]+"; " ") | gsub("^ +| +$"; "")
     | (if length > $n then .[0:$n - 3] + "..." else . end) | if . == "" then "-" else . end;
   def rest: {body, author_association: .authorAssociation,
     user: {login: (.author.login // ""), type: (.author.__typename // "User")}};
@@ -2392,6 +2415,7 @@ PANEL_JQ="$ROUND_JQ_DEF $QUESTION_JQ_DEF"'
         ($l | (map(startswith("**Feedback** (transcribed")) | index(true)) as $i | .[$i + 1:]
           | map(select(startswith("> ")) | .[2:]) | join(" ") | flat($k))
       else "-" end;
+  def head: (if .isCrossRepository then "\(.author.login // "fork"):" else "" end) + .headRefName | flat(140);
   def names: [.assignees.nodes[].login] | join(" ") | flat(120);
   def asked: (.assignees.nodes | length) > 0 or any(.labels.nodes[]; .name == "question");
   def questions: if asked then . as $it
@@ -2410,20 +2434,27 @@ PANEL_JQ="$ROUND_JQ_DEF $QUESTION_JQ_DEF"'
       elif .mergeable == "MERGEABLE" then "ready to merge"
       else "checks passed" end;
   .data as $d | $d.repository as $r
-  | "me\t\($d.viewer.login)\t\($r.viewerPermission // "-")",
-    "counts\t\($r.issues.totalCount)\t\($r.pullRequests.totalCount)",
+  | if $r.pullRequests then
+    "prs\t\($r.pullRequests.totalCount)",
+    ($r.pullRequests.nodes[] | "pr\t\(.number)\t\(.title | flat(90))\t\(.author.login // "ghost")\t\(status)\t\(head)"),
+    ($r.pullRequests.nodes[] | questions)
+  else
+    "me\t\($d.viewer.login)\t\($r.viewerPermission // "-")",
+    "counts\t\($r.issues.totalCount)",
     ($r.milestones.nodes[] | "phase\t\(.title | flat(80))\t\(.closed.totalCount)\t\(.issues.totalCount)\t\(.description | flat(500))"),
     (if $r.issue then $r.issue as $i | "cur\t\($i.number)\t\($i.title | flat(100))\t\($i.state)",
       ([$i.comments.nodes[] | rest | . + {k: rkind} | select(.k | length > 0)] as $c
         | "rounds\t\([$c[] | select(.k == "round")] | (last | .body // "" | capture("\n## Round (?<n>[0-9]+)").n) // length)\t\(($c | last | .k) // "-")",
           (([$c[] | select(.k == "round")] | last) // empty
             | "changed\t" + (([.body | split("\n")[] | select(startswith("**Changed:** ")) | .[13:]] | first) | flat(300))),
-          (([$c[] | words(600) | select(. != "-")] | last) // empty | "said\t" + .))
+          (($c | last) // empty | . as $l
+            | (if $l.k == "feedback" then "said" else "before" end) + "\t\($l.user.login)\t"
+              + ($l | words(160)) + "\t" + ($l | words(600))))
       else empty end),
     ($r.issues.nodes[] | "issue\t\(.number)\t\(.title | flat(90))\t\(names)\t\([.blockedBy.nodes[] | select(.state == "OPEN") | "#\(.number)"] | join(" ") | flat(60))\t\([.labels.nodes[].name] | join(", ") | flat(60))\t\(.author.login // "ghost")"),
-    ($r.pullRequests.nodes[] | "pr\t\(.number)\t\(.title | flat(90))\t\(.author.login // "ghost")\t\(status)\t\(.headRefName | flat(100))"),
-    ($r.merged.nodes[] | "merged\t\(.headRefName | flat(100))"),
-    ($r.issues.nodes[], $r.pullRequests.nodes[] | questions)'
+    ($r.merged.nodes[] | "merged\t\(head)\t\(.headRefOid)"),
+    ([$r.assigned.nodes[], $r.labeled.nodes[]] | unique_by(.number)[] | questions)
+  end'
 
 panel_kill() { # panel_kill <pid>: a job and what it started
   local kid
@@ -2431,24 +2462,39 @@ panel_kill() { # panel_kill <pid>: a job and what it started
   kill "$1" 2>/dev/null || true
 }
 
+panel_query() { # panel_query <file> <query> [gh args...]: that query's rows into <file>, only if it answered
+  local f="$1" q="$2"; shift 2
+  "$GH" api graphql -F owner='{owner}' -F name='{repo}' "$@" -f query="$q" --jq "$PANEL_JQ" > "$f.part" 2>"$f.err" \
+    && [ -s "$f.part" ] && mv "$f.part" "$f"
+}
+
+panel_query_issues() { # the branch may name an issue GitHub does not have, which fails the whole query
+  if [ -n "$ISSUE_NUM" ]; then
+    panel_query "$1/rows" "$PANEL_QUERY_ISSUES" -F cur="$ISSUE_NUM" -F has=true && return 0
+    grep -q 'Could not resolve to an Issue' "$1/rows.err" || return 1
+  fi
+  panel_query "$1/rows" "$PANEL_QUERY_ISSUES" -F cur=0 -F has=false
+}
+
 panel_remote() { # panel_remote <dir>: fetch and query GitHub side by side, within PANEL_WAIT seconds
   # Each job leaves a file only when it finished, so what is missing is known.
-  local dir="$1" a b left=$((PANEL_WAIT * 10))
-  ( GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}" \
-      git fetch --quiet --prune origin && : > "$dir/fetched" ) </dev/null >/dev/null 2>&1 & a=$!
-  ( "$GH" api graphql -F owner='{owner}' -F name='{repo}' -F cur="${ISSUE_NUM:-0}" \
-      -F has="$([ -n "$ISSUE_NUM" ] && echo true || echo false)" -f query="$PANEL_QUERY" --jq "$PANEL_JQ" \
-      > "$dir/rows.part" && [ -s "$dir/rows.part" ] && mv "$dir/rows.part" "$dir/rows" ) </dev/null >/dev/null 2>&1 & b=$!
-  while [ "$left" -gt 0 ] && { kill -0 "$a" 2>/dev/null || kill -0 "$b" 2>/dev/null; }; do
+  local dir="$1" a b c left=$((PANEL_WAIT * 10))
+  (
+    # Never stop to ask for a passphrase, but leave a user's own ssh command alone.
+    [ -n "${GIT_SSH_COMMAND:-}" ] || git config core.sshCommand >/dev/null || export GIT_SSH_COMMAND="ssh -oBatchMode=yes"
+    GIT_TERMINAL_PROMPT=0 git fetch --quiet --prune origin && : > "$dir/fetched"
+  ) </dev/null >/dev/null 2>&1 & a=$!
+  panel_query_issues "$dir" </dev/null >/dev/null 2>&1 & b=$!
+  panel_query "$dir/prs" "$PANEL_QUERY_PRS" </dev/null >/dev/null 2>&1 & c=$!
+  while [ "$left" -gt 0 ] && { kill -0 "$a" 2>/dev/null || kill -0 "$b" 2>/dev/null || kill -0 "$c" 2>/dev/null; }; do
     sleep 0.1; left=$((left - 1))
   done
-  panel_kill "$a"; panel_kill "$b"
-  wait "$a" "$b" 2>/dev/null || true
+  panel_kill "$a"; panel_kill "$b"; panel_kill "$c"
+  wait "$a" "$b" "$c" 2>/dev/null || true
 }
 
 panel_rows() { # panel_rows <kind>: that kind's rows, without the kind
-  [ -f "$PDIR/rows" ] || return 0
-  awk -F'\t' -v k="$1" '$1 == k {sub(/^[^\t]*\t/, ""); print}' "$PDIR/rows"
+  { cat "$PDIR/rows" "$PDIR/prs" 2>/dev/null || true; } | awk -F'\t' -v k="$1" '$1 == k {sub(/^[^\t]*\t/, ""); print}'
 }
 
 panel_plural() { # panel_plural <n> <word>
@@ -2457,15 +2503,15 @@ panel_plural() { # panel_plural <n> <word>
 
 panel_line() { printf '%-12s %s\n' "$1" "$2"; }
 
-panel_join() { # stdin: one item a line; the first three, joined, with a count of the rest
-  awk 'NF {n++; if (n <= 3) s = s (n > 1 ? "; " : "") $0} END {if (n) print s (n > 3 ? "; and " n - 3 " more" : "")}'
+panel_join() { # panel_join [+]: one item a line in; the first three, joined, with a count of the rest (+: at least that many)
+  awk -v plus="${1:-}" 'NF {n++; if (n <= 3) s = s (n > 1 ? "; " : "") $0} END {if (n) print s (n > 3 ? "; and " n - 3 plus " more" : "")}'
 }
 
 panel_warnings() { # problems that could lose work, or that block new work, one a line
   local gd; gd="$(git rev-parse --absolute-git-dir)"
   if [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ]; then say "a rebase is half done"
   elif [ -f "$gd/MERGE_HEAD" ]; then say "a merge is half done"
-  elif [ -z "$PBR" ] && ! folder_is_parked && [ "$(git rev-list --count HEAD --not --branches --remotes 2>/dev/null || echo 0)" != 0 ]; then
+  elif [ -z "$PBR" ] && ! folder_is_parked && [ "$(git rev-list --count HEAD --not --branches --remotes --tags 2>/dev/null || echo 0)" != 0 ]; then
     say "this folder is on no branch, and commits made here are easy to lose"
   fi
   if has_remote; then
@@ -2494,15 +2540,28 @@ panel_head() { # project, branch, uncommitted files, distance from GitHub
   say "$PREPO · $where · $dirty$up"
 }
 
+panel_merged() { # panel_merged <branch>: true if a merged PR holds everything on it
+  # The name alone is not enough: a branch name can be used again. A merged
+  # commit this folder does not have means GitHub was ahead, so it counts.
+  local oid
+  for oid in $(awk -F'\t' -v b="$1" '$1 == b {print $2}' "$PDIR/merged"); do
+    ! git cat-file -e "$oid^{commit}" 2>/dev/null || git merge-base --is-ancestor "$1" "$oid" || continue
+    return 0
+  done
+  return 1
+}
+
 panel_unfinished() { # local issue and quickfix branches with work no merged PR holds, newest first
-  # A branch whose PR is already listed as waiting is not listed twice.
+  # Without GitHub's answer a merged branch looks unfinished, so nothing is
+  # said. A branch whose PR is already listed as waiting is not listed twice.
   local b age pr base="origin/$MAIN"
+  [ -f "$PDIR/rows" ] || return 0
   git rev-parse --verify --quiet "$base" >/dev/null || base="$MAIN"
   panel_rows merged > "$PDIR/merged"
   git for-each-ref --sort=-committerdate --format='%(refname:short)%09%(committerdate:relative)' \
       'refs/heads/issue-*/**' refs/heads/quickfix | while IFS="$(printf '\t')" read -r b age; do
     [ "$b" != "$PBR" ] || continue
-    ! grep -qxF -e "$b" "$PDIR/merged" || continue
+    ! panel_merged "$b" || continue
     pr="$(panel_rows pr | awk -F'\t' -v b="$b" '$5 == b {print $1; exit}')"
     if [ -n "$pr" ] && grep -q "^PR #$pr " "$PDIR/waiting"; then continue; fi
     [ "$(git rev-list --count "$base..$b" 2>/dev/null || echo 0)" != 0 ] || continue
@@ -2537,12 +2596,12 @@ panel_waiting() { # what waits on the user: PRs that need them, and questions
   local item to tx
   panel_questions | while IFS="$(printf '\t')" read -r st item to tx; do
     if [ "$st" = answered ]; then say "a question on #$item was answered"
-    elif [ "$to" = "$PME" ]; then say "a question for you on #$item"; fi
+    elif [ "$(printf '%s' "$to" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$PME" | tr '[:upper:]' '[:lower:]')" ]; then say "a question for you on #$item"; fi
   done
 }
 
 panel_view() { # the panel the user sees
-  local w line n title st kind total closed desc blocked mine x
+  local w line n title st kind total closed desc blocked mine who x
   panel_head
   while IFS= read -r w; do [ -z "$w" ] || say "⚠ $w"; done < "$PDIR/warnings"
   [ "$PSHORT" = 0 ] || return 0
@@ -2558,10 +2617,14 @@ EOF
 $(panel_rows rounds)
 EOF
       if [ "${n:-0}" -gt 0 ]; then
-        panel_line "Last round" "$n: $(panel_rows changed | cut -d. -f1)"
-        x="$(panel_rows said)"
-        if [ "$kind" = feedback ] && [ -n "$x" ]; then panel_line "You said" "$x"
-        else panel_line "You said" "nothing on round $n yet"; fi
+        panel_line "Last round" "$n: $(panel_rows changed | awk '{sub(/\. .*/, ""); sub(/\.$/, ""); print}')"
+        IFS="$(printf '\t')" read -r who x _ <<EOF
+$(panel_rows said)
+EOF
+        if [ "$kind" != feedback ]; then panel_line "Feedback" "none on round $n yet"
+        elif [ "$x" = - ]; then panel_line "Feedback" "round $n is recorded as having none"
+        elif [ "$who" = "$PME" ]; then panel_line "You said" "$x"
+        else panel_line "@$who said" "$x"; fi
       fi
     elif [ -f "$PDIR/rows" ]; then panel_line "Working on" "#$ISSUE_NUM, which isn't on GitHub"
     fi
@@ -2577,15 +2640,19 @@ EOF
     blocked="$(panel_rows issue | awk -F'\t' '$4 != "-" {n++} END {print n + 0}')"
     line="$(panel_plural "$total" issue)"
     mine="$(panel_rows issue | awk -F'\t' -v me="$PME" 'index(" " $3 " ", " " me " ") {n++} END {print n + 0}')"
+    if [ "$total" -gt 50 ]; then mine=0; blocked=0; fi # only 50 were read, so these counts would be wrong
     [ "$mine" = 0 ] || line="$line, $mine assigned to you"
     [ "$blocked" = 0 ] || line="$line, $blocked blocked"
     panel_line "Open" "$line"
   fi
   panel_waiting > "$PDIR/waiting"
-  line="$(panel_join < "$PDIR/waiting")"; [ -z "$line" ] || panel_line "Waiting" "$line"
+  x="$(panel_rows prs)"; [ "${x:-0}" -gt 20 ] && x=+ || x=""
+  line="$(panel_join $x < "$PDIR/waiting")"; [ -z "$line" ] || panel_line "Waiting" "$line"
   line="$(panel_unfinished | panel_join)"; [ -z "$line" ] || panel_line "Unfinished" "$line"
   if [ ! -f "$PDIR/rows" ] && has_remote; then
-    panel_line "GitHub" "no answer (offline, slow, or not logged in), so issues and PRs are missing"
+    panel_line "GitHub" "no answer (offline, slow, or not logged in), so issues, PRs, and unfinished branches are missing"
+  elif [ ! -f "$PDIR/prs" ] && has_remote; then
+    panel_line "GitHub" "took too long to list PRs, so they are missing"
   elif [ ! -f "$PDIR/fetched" ] && has_remote; then
     panel_line "GitHub" "the fetch did not finish, so branch comparisons may be old"
   fi
@@ -2602,6 +2669,12 @@ panel_context() { # what the agent gets: the panel, then the detail behind it
   if [ "$PSOURCE" = compact ]; then
     say "This session was just compacted. If you were in a gnadd step, read its file again before you go on: $(cd "$(dirname "$0")" && pwd)/steps/<step>.md"
   fi
+  if [ -f "$PTOP/VISION.md" ]; then
+    say ""
+    say "From VISION.md, the core of what this project is. Read its other sections (Possibility space, Open tensions) when the user brainstorms or plans:"
+    sed -n '/^## Core/,/^## /{/^## Core/d;/^## /!p;}' "$PTOP/VISION.md" | head -n 60
+  fi
+  # The lists go last, so a cut loses the least useful end.
   if [ ! -f "$PDIR/rows" ]; then say "GitHub did not answer. Issues, PRs, and questions are unknown, not absent."
   else
     say ""
@@ -2609,14 +2682,16 @@ panel_context() { # what the agent gets: the panel, then the detail behind it
     local x n title who blocked labels author st head to tx item
     if [ -n "$ISSUE_NUM" ] && [ -n "$(panel_rows cur)" ]; then
       x="$(panel_rows changed)"; [ -z "$x" ] || say "Last round changed: $x"
-      x="$(panel_rows said)"; [ -z "$x" ] || say "The latest feedback on record: $x"
+      panel_rows said | while IFS="$(printf '\t')" read -r who _ x; do [ "$x" = - ] || say "Feedback on it, from @$who: $x"; done
+      panel_rows before | while IFS="$(printf '\t')" read -r who _ x; do [ "$x" = - ] || say "Feedback on the round before it, from @$who: $x"; done
     fi
     panel_rows phase | while IFS="$(printf '\t')" read -r title st n x; do say "Open phase: $title ($st of $n done). $x"; done
     panel_questions | while IFS="$(printf '\t')" read -r st item to tx; do say "Question on #$item for @$to ($st): $tx"; done
+    if [ ! -f "$PDIR/prs" ]; then say "GitHub took too long to list PRs. They are unknown, not absent."; fi
+    x="$(panel_rows prs)"; [ "${x:-0}" -le 15 ] || say "Open PRs ($x, the 15 most recently updated here):"
     panel_rows pr | head -n 15 | while IFS="$(printf '\t')" read -r n title who st head; do say "PR #$n by @$who ($st, branch $head): $title"; done
-    # The user's own issues first, so a cut list loses the least useful end.
     x="$(panel_rows counts | cut -f1)"
-    [ "$x" = 0 ] || say "Open issues ($x, most recently updated first, the user's own on top):"
+    [ "$x" = 0 ] || say "Open issues ($x$([ "$x" -le 30 ] || echo ", 30 of them here"), most recently updated first, the user's own on top):"
     panel_rows issue | awk -F'\t' -v me="$PME" '{o = (index(" " $3 " ", " " me " ") ? 0 : 1); print o "\t" $0}' | sort -s -k1,1 | cut -f2- | head -n 30 \
       | while IFS="$(printf '\t')" read -r n title who blocked labels author; do
           st=""
@@ -2627,18 +2702,16 @@ panel_context() { # what the agent gets: the panel, then the detail behind it
           say "  #$n $title${st:+ (${st#, })}"
         done
   fi
-  if [ -f "$PTOP/VISION.md" ]; then
-    say ""
-    say "From VISION.md, the core of what this project is. Read its other sections (Possibility space, Open tensions) when the user brainstorms or plans:"
-    sed -n '/^## Core/,/^## /{/^## Core/d;/^## /!p;}' "$PTOP/VISION.md" | head -n 60
-  fi
 }
 
 panel_cap() { # stdin, cut at a line end to fit PANEL_MAX
-  awk -v max="$PANEL_MAX" '{n += length($0) + 1; if (n > max - 60) {print "(cut here to fit; the rest is on GitHub)"; exit} print}'
+  awk -v max="$PANEL_MAX" '{n += length($0) + 1; if (n > max - 60) {print "(cut here to fit; list the rest with gh)"; exit} print}'
 }
 
-panel_text() { tr '\t' ' ' | LC_ALL=C tr -d '\000-\010\013-\037\177'; } # drop control characters
+panel_text() { # drop control characters and bytes that are not UTF-8, which would spoil the JSON
+  LC_ALL=C tr '\t' ' ' | LC_ALL=C tr -d '\000-\010\013-\037\177' \
+    | if command -v iconv >/dev/null 2>&1; then iconv -c -f UTF-8 -t UTF-8 2>/dev/null || true; else cat; fi
+}
 
 panel_build() { # panel_build <source>: fills PDIR/panel and PDIR/context
   PSOURCE="$1"; PSHORT=0
@@ -2658,36 +2731,44 @@ panel_build() { # panel_build <source>: fills PDIR/panel and PDIR/context
   panel_context | panel_text | panel_cap > "$PDIR/context"
 }
 
-PANEL_FILES=".claude/settings.json .claude/settings.local.json" # shared, then this machine only
-
 # What a settings file runs. It finds the installed skill wherever the route
 # put it (the project, the user's skills, the plugin's newest copy) and does
 # nothing at all when there is none, or one too old to have a panel, so a
 # shared setting is harmless to a teammate without GNADD.
 # shellcheck disable=SC2016 # expanded when the hook runs, not here
-PANEL_HOOK='c="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; for s in "$CLAUDE_PROJECT_DIR/.claude/skills/gnadd/gnadd.sh" "$c/skills/gnadd/gnadd.sh" "$(ls -td "$c"/plugins/cache/*/gnadd/*/skills/gnadd/gnadd.sh 2>/dev/null | head -n 1)"; do if grep -qs "^cmd_panel()" "$s"; then exec bash "$s" panel hook; fi; done; exit 0'
+PANEL_HOOK='c="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; for s in "$CLAUDE_PROJECT_DIR/.claude/skills/gnadd/gnadd.sh" "$(git rev-parse --show-toplevel 2>/dev/null)/.claude/skills/gnadd/gnadd.sh" "$c/skills/gnadd/gnadd.sh" "$(ls -td "$c"/plugins/cache/*/gnadd/*/skills/gnadd/gnadd.sh 2>/dev/null | head -n 1)"; do if grep -qs "^cmd_panel()" "$s"; then exec bash "$s" panel hook; fi; done; exit 0'
 
-panel_in() { grep -qF 'gnadd.sh' "$1" 2>/dev/null && grep -qF 'panel hook' "$1"; } # true when a settings file runs the panel
+panel_in() { grep -qE '"command" *:.*gnadd\.sh.*panel hook' "$1" 2>/dev/null; } # true when a settings file runs the panel
+
+# Drops the panel's own entry and nothing else. `on` adds it back.
+# shellcheck disable=SC2016 # $cmd is jq's
+PANEL_STRIP='def ours: (.command? // "" | (contains("gnadd.sh") and contains("panel hook")));
+  (if .hooks.SessionStart then
+     .hooks.SessionStart |= map(if any(.hooks[]?; ours) then .hooks |= map(select(ours | not)) | select(.hooks | length > 0) else . end)
+   else . end)
+  | (if .hooks.SessionStart == [] then del(.hooks.SessionStart) else . end) | (if .hooks == {} then del(.hooks) else . end)'
+
+panel_local_file() { # where Claude Code keeps this machine's settings: in the main checkout, even for a worktree
+  local common; common="$(real_dir "$(git rev-parse --git-common-dir)")"
+  if [ "$(basename "$common")" = .git ]; then printf '%s/.claude/settings.local.json' "$(dirname "$common")"
+  else printf '%s/.claude/settings.local.json' "$(git rev-parse --show-toplevel)"; fi
+}
 
 panel_edit() { # panel_edit <file> <on|off>: rewrite only the panel's own entry, or halt with the file as it was
   local f="$1" tmp
   command -v jq >/dev/null 2>&1 || die_state PANEL_NEEDS_JQ "editing $f safely needs jq; install it, then rerun. Nothing was changed"
   tmp="$(mktemp)"
-  if [ -s "$f" ]; then cat "$f"; else echo '{}'; fi | jq --indent 2 --arg cmd "$PANEL_HOOK" --arg on "$2" '
-    def ours: (.command? // "" | (contains("gnadd.sh") and contains("panel hook")));
-    (if .hooks.SessionStart then
-       .hooks.SessionStart |= (map(if any(.hooks[]?; ours) then .hooks |= map(select(ours | not)) | select(.hooks | length > 0) else . end))
-     else . end)
-    | (if $on == "on" then
-         .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $cmd, timeout: 10, statusMessage: "Checking where the project stands"}]}])
-       else (if .hooks.SessionStart == [] then del(.hooks.SessionStart) else . end) | (if .hooks == {} then del(.hooks) else . end) end)' \
-    > "$tmp" 2>/dev/null && [ -s "$tmp" ] \
+  if [ -s "$f" ]; then cat "$f"; else echo '{}'; fi | jq --indent 2 --arg cmd "$PANEL_HOOK" --arg on "$2" "$PANEL_STRIP"'
+    | if $on == "on" then
+        .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $cmd, timeout: 10, statusMessage: "Checking where the project stands"}]}])
+      else . end' > "$tmp" 2>/dev/null && [ -s "$tmp" ] \
     || { rm -f "$tmp"; die_state PANEL_SETTINGS_UNREADABLE "$f is not plain JSON, so it was left as it is; fix it, then rerun"; }
-  if [ "$2" = off ] && [ "$(cat "$tmp")" = "{}" ]; then
+  if [ "$2" = off ] && [ "$(cat "$tmp")" = "{}" ] && [ ! -L "$f" ] \
+      && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
     rm -f "$f" # nothing else was in it
   else
     mkdir -p "$(dirname "$f")"
-    cat "$tmp" > "$f" || die_state PANEL_SETTINGS_UNREADABLE "could not write $f; a full copy of the new text is at $tmp"
+    cat "$tmp" 2>/dev/null > "$f" || die_state PANEL_SETTINGS_UNREADABLE "could not write $f; a full copy of the new text is at $tmp"
   fi
   rm -f "$tmp"
 }
@@ -2700,49 +2781,58 @@ cmd_panel() {
     return 0
   fi
   git rev-parse --show-toplevel >/dev/null 2>&1 || die_state NO_REPO "not inside a git repository"
-  local top; top="$(git rev-parse --show-toplevel)"
+  cd "$(git rev-parse --show-toplevel)"
+  local shared=.claude/settings.json own; own="$(panel_local_file)"
   case "${1:-show}" in
     show)
       PDIR="$(mktemp -d)"
-      ( set +e; panel_build startup )
+      ( set +e; panel_build startup ) || true
       cat "$PDIR/$([ "${2:-}" = --agent ] && echo context || echo panel)"
       rm -rf "${PDIR:?}" ;;
     status)
-      if panel_in "$top/.claude/settings.json"; then say "panel=shared"
-      elif panel_in "$top/.claude/settings.local.json"; then say "panel=local"
+      if panel_in "$shared"; then say "panel=shared"
+      elif panel_in "$own"; then say "panel=local"
       else say "panel=off"; fi ;;
     on)
+      local other was=0
       case "${2:-}" in
-        --shared) f=.claude/settings.json ;;
-        --local) f=.claude/settings.local.json ;;
+        --shared) f="$shared"; other="$own" ;;
+        --local) f="$own"; other="$shared" ;;
         *) usage_die "$usage" ;;
       esac
-      if [ "$f" = .claude/settings.json ] && git -C "$top" check-ignore -q "$f"; then
+      if [ "$f" = "$shared" ] && git check-ignore -q "$f"; then
         die_state PANEL_FILE_IGNORED "this repo's gitignore covers $f, so it cannot be shared; use --local, or change the gitignore first"
       fi
-      local other
-      for other in $PANEL_FILES; do
-        [ "$other" = "$f" ] || ! panel_in "$top/$other" || { panel_edit "$top/$other" off; note "removed from $other, so it runs once"; }
-      done
-      panel_edit "$top/$f" on
-      if [ "$f" = .claude/settings.local.json ] && ! git -C "$top" check-ignore -q "$f"; then
-        # Claude Code ignores this file only when it writes it itself.
-        other="$(cd "$top" && real_dir "$(git rev-parse --git-common-dir)")"
-        mkdir -p "$other/info"
-        printf '%s\n' "$f" >> "$other/info/exclude"
-      fi
-      say "panel=$([ "$2" = --shared ] && echo shared || echo local)"
+      # The new place first: if that stops, the old one still works.
+      panel_edit "$f" on
+      if panel_in "$other"; then panel_edit "$other" off; was=1; note "removed from $other, so it runs once"; fi
+      if [ "$f" = "$own" ]; then panel_ignore_own "$own"; fi
+      say "panel=$([ "$f" = "$shared" ] && echo shared || echo local)"
       say "file=$f"
-      [ "$2" != --shared ] || init_report_uncommitted ;;
+      if [ "$f" = "$shared" ] || [ "$was" = 1 ]; then init_report_uncommitted; fi ;;
     off)
-      local was=0
-      for f in $PANEL_FILES; do
-        ! panel_in "$top/$f" || { panel_edit "$top/$f" off; say "removed_from=$f"; was=1; }
+      for f in "$shared" "$own"; do
+        if panel_in "$f"; then
+          panel_edit "$f" off; say "removed_from=$f"
+          [ "$f" = "$own" ] || init_report_uncommitted
+        fi
       done
-      say "panel=off"
-      [ "$was" = 0 ] || init_report_uncommitted ;;
+      say "panel=off" ;;
     *) usage_die "$usage" ;;
   esac
+}
+
+panel_ignore_own() { # keep this machine's settings out of git: Claude Code does that only when it writes the file itself
+  local dir ex line=.claude/settings.local.json
+  dir="$(dirname "$(dirname "$1")")"
+  if git -C "$dir" ls-files --error-unmatch "$line" >/dev/null 2>&1; then
+    note "$line is committed in this repo, so this change shows up in git"
+  elif ! git -C "$dir" check-ignore -q "$line"; then
+    ex="$(git rev-parse --git-common-dir)/info/exclude"
+    mkdir -p "$(dirname "$ex")"
+    if [ -s "$ex" ] && [ -n "$(tail -c 1 "$ex")" ]; then echo >> "$ex"; fi
+    printf '%s\n' "$line" >> "$ex"
+  fi
 }
 
 panel_hook() { # stdin: Claude Code's hook input; stdout: its JSON answer, or nothing

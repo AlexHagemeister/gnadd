@@ -115,7 +115,8 @@ setup_repo() {
   unset GH_STUB_QROWS GH_STUB_QROWS_5 GH_STUB_QROWS_6 GH_STUB_QROWS_7 GH_STUB_QBODY \
         GH_STUB_OPEN_ITEMS GH_STUB_ASSIGN_IGNORED GH_STUB_ISSUE_NUMBER GH_STUB_OTHER_ASSIGNEES \
         GH_STUB_ITEM_META GH_STUB_UNASSIGN_FAIL GH_STUB_ITEM_READ_FAIL GH_STUB_QREAD_FAIL \
-        GH_STUB_ISSUE_CLOSE_FAIL GH_STUB_PANEL_JSON GH_STUB_PANEL_SLEEP 2>/dev/null || true
+        GH_STUB_ISSUE_CLOSE_FAIL GH_STUB_PANEL_JSON GH_STUB_PANEL_SLEEP GH_STUB_PANEL_PRS_SLEEP \
+        GH_STUB_PANEL_NO_ISSUE 2>/dev/null || true
 }
 
 # Push a commit to origin/main from a second clone (simulates a merge or a
@@ -3301,11 +3302,85 @@ expect_not_contains "Phase"
 panel_fixture '.data.repository.issue.comments.nodes |= .[0:1] | .data.repository.issue.state = "CLOSED"'
 run panel
 expect_contains "#14 Export button saves the laps (closed)"
-expect_contains "You said     nothing on round 1 yet"
+expect_contains "Feedback     none on round 1 yet"
 panel_fixture '.data.repository.pullRequests.nodes[0].headRefName = "issue-14/export" | .data.repository.pullRequests.nodes[0].mergeable = "CONFLICTING"'
 run panel
 expect_contains "This branch  PR #20 has a merge conflict"
 expect_not_contains "Waiting      PR #20"
+}
+fi
+
+if t panel_feedback_belongs_to_the_last_round; then setup_repo; no_jq || {
+git_q checkout -b issue-14/export
+c='.data.repository.issue.comments.nodes'
+# Round 2, whose feedback is recorded as none. Round 1's words must not stand in.
+panel_fixture "$c |= .[0:2] + [(.[0] | .body = \"<!-- gnadd:round -->\n## Round 2\n\n**Changed:** Bumped to v0.7.1 in the script. More.\"), (.[0] | .body = \"<!-- gnadd:feedback -->\n## Round 2 feedback\n\n**Feedback:** none this round (busy).\")]"
+run panel
+expect_contains "Last round   2: Bumped to v0.7.1 in the script"
+expect_not_contains "More."
+expect_contains "Feedback     round 2 is recorded as having none"
+expect_not_contains "grey it out"
+panel_fixture "$c[1].author.login = \"bob\" | $c[1].authorAssociation = \"COLLABORATOR\""
+run panel
+expect_contains "@bob said"
+expect_not_contains "You said"
+}
+fi
+
+if t panel_fork_prs_never_match_a_local_branch; then setup_repo; no_jq || {
+pr='.data.repository.pullRequests.nodes[0]'
+fork="$pr.isCrossRepository = true | $pr.author.login = \"eve\""
+panel_fixture "$no_issue | $fork | $pr.headRefName = \"main\""
+run panel
+expect_contains "PR #20 by @eve, ready to merge"
+git_q checkout -b issue-14/export
+panel_fixture "$fork | $pr.headRefName = \"issue-14/export\""
+run panel
+expect_not_contains "This branch"
+expect_contains "PR #20 by @eve, ready to merge"
+}
+fi
+
+if t panel_says_when_the_branch_names_no_issue; then setup_repo; no_jq || {
+git_q checkout -b issue-14/export
+panel_fixture; export GH_STUB_PANEL_NO_ISSUE=1
+run panel
+expect_contains "Working on   #14, which isn't on GitHub"
+expect_contains "Waiting      PR #20"
+expect_not_contains "no answer"
+}
+fi
+
+if t panel_says_when_only_the_prs_are_late; then setup_repo; no_jq || {
+panel_fixture "$no_issue"; export GH_STUB_PANEL_PRS_SLEEP=30
+OUT="$(GNADD_PANEL_WAIT=2 "$GNADD" panel 2>&1)"
+expect_contains "Open         3 issues"
+expect_contains "GitHub       took too long to list PRs"
+expect_not_contains "PR #20"
+}
+fi
+
+if t panel_unfinished_checks_what_merged; then setup_repo; no_jq || {
+panel_branch quickfix/again; panel_branch issue-9/old
+# The name merged before, from a commit that does not hold this work.
+panel_fixture "$no_issue | .data.repository.merged.nodes = [{headRefName: \"quickfix/again\", headRefOid: \"$(git rev-parse main)\"}, {headRefName: \"issue-9/old\", headRefOid: \"$(git rev-parse issue-9/old)\"}]"
+run panel
+expect_contains "Unfinished   quickfix/again ("
+expect_not_contains "issue-9/old"
+unset GH_STUB_PANEL_JSON
+run panel
+expect_not_contains "Unfinished"
+expect_contains "unfinished branches are missing"
+}
+fi
+
+if t panel_leaves_out_counts_it_cannot_know; then setup_repo; no_jq || {
+panel_fixture "$no_issue | .data.repository.issues.totalCount = 400"
+run panel
+expect_contains "Open         400 issues"
+expect_not_contains "blocked"
+OUT="$("$GNADD" panel show --agent)"
+expect_contains "400, 30 of them here"
 }
 fi
 
@@ -3393,6 +3468,15 @@ expect_not_contains "Laps are"
 }
 fi
 
+if t panel_drops_characters_that_hide_or_break; then setup_repo; no_jq || {
+printf '## Core\n\nbad \377 byte, good caf\303\251\n' > VISION.md
+panel_fixture "$no_issue | .data.repository.issues.nodes[1].title = \"ab\u202ecd\u200bef\u2028gh\""
+OUT="$(printf '{}' | "$GNADD" panel hook | jq -r .hookSpecificOutput.additionalContext)"
+expect_contains "#15 abcdefgh"
+expect_contains "byte, good caf"
+}
+fi
+
 if t panel_hook_stays_under_the_limit; then setup_repo; no_jq || {
 { printf '## Core\n'; i=0; while [ $i -lt 58 ]; do printf 'line %s %0300d\n' $i 0; i=$((i+1)); done; } > VISION.md
 panel_fixture "$no_issue"
@@ -3433,9 +3517,57 @@ run panel status
 expect_contains "panel=local"
 [ -z "$(git status --porcelain -- .claude/settings.local.json)" ] && ok || fail "the local file shows up in git"
 run panel off
-expect_contains "removed_from=.claude/settings.local.json"
+expect_contains "/.claude/settings.local.json"
 [ -e .claude/settings.local.json ] && fail "an empty local file was left behind" || ok
 [ "$(jq -S . .claude/settings.json)" = "$(git show HEAD:.claude/settings.json | jq -S .)" ] && ok || fail "the user's settings changed"
+}
+fi
+
+if t panel_moving_it_never_turns_it_off; then setup_repo; no_jq || {
+mkdir .claude; printf '{ // a comment\n "model": "opus" }\n' > .claude/settings.json
+run panel on --local
+run panel on --shared
+expect_status 2 "$ST"
+expect_contains "state=PANEL_SETTINGS_UNREADABLE"
+run panel status
+expect_contains "panel=local"
+}
+fi
+
+if t panel_local_file_details; then setup_repo; no_jq || {
+# An exclude file with no final newline keeps its last pattern.
+git config core.excludesFile /dev/null # this machine may ignore the file already
+printf 'secret.txt' > .git/info/exclude; echo x > secret.txt
+run panel on --local; run panel on --local
+[ -z "$(git status --porcelain)" ] && ok || fail "git sees: $(git status --porcelain)"
+[ "$(grep -c settings.local .git/info/exclude)" = 1 ] && ok || fail "the ignore line was added twice"
+# A linked file is written through, not deleted.
+run panel off
+echo '{}' > "$SANDBOX/real.json"; mkdir -p .claude; ln -s "$SANDBOX/real.json" .claude/settings.local.json
+run panel on --local; run panel off
+[ -L .claude/settings.local.json ] && ok || fail "the link was deleted"
+grep -q gnadd "$SANDBOX/real.json" && fail "the panel is still on behind the link" || ok
+# A worktree uses the main checkout's file, as Claude Code does.
+rm .claude/settings.local.json; git_q worktree add "$SANDBOX/wt" -b issue-5/x
+cd "$SANDBOX/wt" && run panel on --local
+[ ! -e .claude/settings.local.json ] && [ -e "$SANDBOX/work/.claude/settings.local.json" ] && ok || fail "the worktree got its own file"
+# A permission rule that names the command is not the panel.
+cd "$SANDBOX/work"; printf '{"permissions":{"allow":["Bash(bash gnadd.sh panel hook)"]}}' > .claude/settings.local.json
+run panel status
+expect_contains "panel=off"
+}
+fi
+
+if t init_land_never_publishes_other_settings; then setup_repo; no_jq || {
+for start in tracked untracked; do
+  setup_repo; mkdir .claude; echo '{"model":"opus"}' > .claude/settings.json
+  [ "$start" = untracked ] || { git_q add -A; git_q commit -m s; git_q push origin main; echo '{"model":"opus","env":{"T":"private"}}' > .claude/settings.json; }
+  mkdir sub; cd sub; run panel on --shared; cd ..
+  expect_contains "also holds other uncommitted changes"
+  run init land
+  expect_not_contains "pr_number"
+  [ -z "$(git branch --list 'quickfix/*')" ] && ok || fail "$start: a branch was made"
+done
 }
 fi
 

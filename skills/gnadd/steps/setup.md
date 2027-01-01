@@ -103,7 +103,8 @@ about five seconds later when GitHub is slow. Then ask which they want:
 
 - **Everyone in this repo:** `panel on --shared`. It goes in
   `.claude/settings.json` and lands with this PR. A teammate without GNADD sees
-  no change.
+  no change. Claude Code reads that file only in the folder the session starts
+  in, so open sessions at the top of the repo.
 - **Only on this machine:** `panel on --local`. It goes in
   `.claude/settings.local.json`, which stays out of git.
 - **No:** change nothing.
@@ -112,8 +113,8 @@ about five seconds later when GitHub is slow. Then ask which they want:
 bash "<skill-dir>/gnadd.sh" panel on --shared   # or --local, or: panel off
 ```
 
-It starts with the next session. The script changes only its own entry in the
-settings file. If it stops, the file is as it was:
+It starts with the next session. The script changes only its own entry, though
+it may reindent the file. If it stops, the file is as it was:
 
 - `PANEL_NEEDS_JQ`: the edit needs `jq`. The user can install it and rerun, or
   go on without the panel.
@@ -141,8 +142,9 @@ bash "<skill-dir>/gnadd.sh" cleanup <PR> quickfix/gnadd-init
 - `NO_CHECKS`: say nothing automated checked it. Rerun with `--no-check` only
   with the user's go-ahead.
 - `CHECK_FAILED`: stop. The user decides.
-- `INIT_LAND_FOREIGN_FILES`: other changes are in the tree. Ask how to handle
-  them, then rerun.
+- `INIT_LAND_FOREIGN_FILES`: other changes are in the tree, or
+  `.claude/settings.json` holds the user's own edits besides the panel. Ask how
+  to handle them, then rerun.
 - `NOT_ON_MAIN`: stop. The files were written in this folder: say where they
   are. Rerunning steps 2, 4, 5, and 6 from the folder that holds `main` is safe,
   and the copies left here are the user's to remove.

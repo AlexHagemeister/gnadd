@@ -83,7 +83,7 @@ Two other common models, for contrast:
 tickr · issue-14/export-laps-csv · 2 uncommitted files
 Working on   #14 Export button saves the laps as a CSV file
 Last round   2: Export greys out when there are no laps
-You said     nothing on round 2 yet
+Feedback     none on round 2 yet
 Waiting      PR #16 ready to merge
 ```
 
