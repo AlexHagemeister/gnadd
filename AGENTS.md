@@ -23,3 +23,19 @@
 - When `GNADD.md` and a skill disagree on mechanics, the skill wins; when a skill and `bin/gnadd` disagree, the script wins.
 
 - Testing the skills end to end after a change: `test/TESTBED.md` is the procedure (throwaway repo, phased subagents, findings become issues here).
+
+<!-- gnadd:conventions -->
+## GNADD
+
+This repo runs GNADD (Git-Native Agent-Driven Development): GitHub issues,
+branches, PRs, and git history are the sole system of record. No task files,
+no progress notes. Every change lands through an issue, a branch, and a PR, or
+through `/gnadd quickfix` for a trivial one.
+
+Use the `gnadd` skill for issues, branches, commits, and PRs, even for a bare
+"commit this". Do not do them with plain git or gh. Run `/gnadd prime` before
+picking up or planning work, not to answer a question. Project intent lives in
+`VISION.md` when present.
+
+Preview launch: (none yet: put the command or URL that starts a dev preview here)
+<!-- /gnadd:conventions -->

@@ -247,8 +247,8 @@ once" below).
 
 ### 1. `/gnadd prime`: start here when you pick up work
 
-If the session panel is on (`/gnadd setup` offers it), you already see the
-short version when a session opens. Prime is the full report.
+The session panel already shows the short version when a session opens. Prime is
+the full report.
 
 Read-only and always safe. It fetches the latest from GitHub and reports: what the
 project looks like, what branch you're on, the open phase if there is one, open
@@ -1182,17 +1182,23 @@ crossed in a compacted session. `test/routing/` measures both.
 ### The session panel shows where things stand (2026-12, #148)
 **Decision:** `gnadd panel` gathers the branch, the issue in progress, its last
 round and feedback, the phase, what waits on the user, and unfinished branches.
-A project can have Claude Code run it when a session opens. The user sees about
+Claude Code runs it when a session opens. The user sees about
 six lines, and the agent gets those plus the open issues, PRs, questions, and
-the core of `VISION.md`. `/gnadd setup` offers it, shared through the repo or on
-one machine only.
+the core of `VISION.md`.
 **Why:** every session began with the user typing prime, and nothing showed that
 the agent and the user had the same picture.
 **It states facts and suggests nothing.** The next step is the user's to name.
 `/gnadd prime` stays as the full report.
+**If a project uses GNADD, you get it (#152).** It began as a choice in setup,
+and nobody would have known to make it. The plugin carries the hook. The skills
+CLI can't, so the first step run in a GNADD project adds one entry to the user's
+own settings and says so. Nothing goes in the repo, so nobody's machine gets a
+command from a teammate. The entry runs only the user's own installed copy,
+never a script that a folder supplies, and stays silent without a GNADD block.
+**In the desktop app the agent shows it** at the top of its first reply, because
+the app runs the hook without displaying its message.
 **It never holds up or breaks a session.** GitHub gets two queries and four
-seconds, and what is missing is said. The setting looks for the installed skill
-each time, so it survives updates and does nothing for someone without GNADD.
+seconds, and what is missing is said.
 **A reopened conversation gets less:** branch, uncommitted files, and problems,
 with no call to GitHub. A compacted one gets everything again, plus a reminder
 to reread the step it was on.

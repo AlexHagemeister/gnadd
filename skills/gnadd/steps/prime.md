@@ -1,7 +1,9 @@
 # Prime
 
 Show where the project stands. This step is read-only: do not create, edit,
-stage, commit, stash, or delete files, and fix nothing you find.
+stage, commit, stash, or delete files, and fix nothing you find. The one
+exception is the script's own: the first step on a machine turns on the session
+panel in the user's Claude Code settings.
 
 ## 1. Run the snapshot
 

@@ -24,6 +24,7 @@ set -euo pipefail
 VERSION="0.7.0"
 GH="${GNADD_GH:-gh}"
 MAIN="${GNADD_MAIN:-main}"
+SELF_DIR="$(cd "$(dirname "$0")" && pwd -P)" # the folder this copy is in
 
 # ---------------------------------------------------------------- helpers
 
@@ -332,6 +333,7 @@ cmd_state() {
   issue_from_branch "$br"
   say "issue=${ISSUE_NUM:-none}"
   ! old_names_in_block || say "conventions=old_names"
+  panel_ensure
 
   # With linked worktrees, several issues can be in flight at once. List
   # every issue and quickfix branch with the folder that holds it (none =
@@ -1344,31 +1346,11 @@ init_uncommitted() { # init's paths that are untracked or modified, one per line
       printf '%s\n' "$p"
     fi
   done
-  panel_uncommitted
-}
-
-panel_uncommitted() { # the shared settings file, only when the panel's own entry is all that changed in it
-  # Anything else in there is the user's edit, and must not ride along.
-  local p now was='{}'; p=.claude/settings.json
-  command -v jq >/dev/null 2>&1 || return 0
-  if git cat-file -e "HEAD:$p" 2>/dev/null; then was="$(git show "HEAD:$p")"; fi
-  if [ -e "$p" ]; then now="$(cat "$p")"; else now='{}'; fi
-  [ "$now" != "$was" ] || return 0
-  [ "$(printf '%s' "$now" | jq -S . 2>/dev/null)" != "$(printf '%s' "$was" | jq -S . 2>/dev/null)" ] || return 0
-  [ "$(printf '%s' "$now" | jq -S "$PANEL_STRIP" 2>/dev/null)" = "$(printf '%s' "$was" | jq -S "$PANEL_STRIP" 2>/dev/null)" ] || return 0
-  printf '%s\n' "$p"
-}
-
-panel_mixed() { # true when the shared panel waits to land in a file that also holds the user's own edits
-  panel_in .claude/settings.json && [ -n "$(git status --porcelain -- .claude/settings.json)" ] && [ -z "$(panel_uncommitted)" ]
 }
 
 init_report_uncommitted() {
   local u; u="$(init_uncommitted | paste -sd, -)"
   say "uncommitted=${u:-none}"
-  if panel_mixed; then
-    note ".claude/settings.json also holds other uncommitted changes, so init land will stop on it; commit or undo those first"
-  fi
   [ -n "$u" ] && note "land these on $MAIN with 'gnadd init land' (no issue needed; the PR is the record)"
   return 0
 }
@@ -1383,9 +1365,6 @@ cmd_init_land() {
   [ "$br" = "$MAIN" ] || die_state NOT_ON_MAIN "init land starts from $MAIN (currently on '$br'); its files were written there"
 
   local files; files="$(init_uncommitted)"
-  if [ -z "$files" ] && panel_mixed; then
-    die_state INIT_LAND_FOREIGN_FILES ".claude/settings.json holds other uncommitted changes besides the session panel; commit or undo those first, then re-run"
-  fi
   if [ -z "$files" ]; then
     say "landed=none"
     note "no init files are uncommitted; nothing to land"
@@ -1433,8 +1412,7 @@ is the record." >/dev/null
   pr_url="$("$GH" pr create --title "chore: land the GNADD init files" --body "Files: $list
 
 Written by \`gnadd init\` and \`gnadd conventions\`: the conventions file that
-points agents at GNADD, the CI workflow when one was requested, and the
-session panel's entry in .claude/settings.json when it was turned on or off.
+points agents at GNADD, and the CI workflow when one was requested.
 
 Quickfix: no issue; this PR is the record. Landed by \`gnadd init land\`." 2>/dev/null | grep -m1 -E '^https?://' || true)"
   [ -n "$pr_url" ] || die_state PR_CREATE_FAILED "commit and push landed on '$target' but gh pr create failed; create the PR by hand (gh pr create) and continue with ship merge"
@@ -2357,6 +2335,7 @@ $msgs"
   say "preview=$(sed -n 's/^Preview launch: //p' "$f" | head -1)"
   current="$(setup_command)"
   [ -z "$current" ] || say "setup=$current"
+  panel_ensure
   init_report_uncommitted
   old_names_report
 }
@@ -2365,7 +2344,12 @@ $msgs"
 #
 # The session-start panel: a few lines that show the user where the project
 # stands, and the same facts, with more detail, for the agent. Claude Code
-# runs `gnadd panel hook` when a session opens. Nothing here changes a file.
+# runs `gnadd panel hook` when a session opens, in every folder. It says
+# nothing unless the project has the GNADD block.
+#
+# Nobody has to turn it on. The plugin brings its own hook (hooks/hooks.json).
+# The skills CLI cannot, so the first step run in a GNADD project adds one
+# entry to the user's own Claude Code settings (panel_ensure).
 #
 # It must never hold up or break a session. GitHub gets two queries, which run
 # next to the fetch, and all are dropped at PANEL_WAIT seconds. What is
@@ -2666,15 +2650,27 @@ EOF
 }
 
 panel_context() { # what the agent gets: the panel, then the detail behind it
-  say "GNADD session snapshot, $(date '+%Y-%m-%d %H:%M'). The user sees this panel:"
+  local where="The user sees this panel:" fence="" indent="  "
+  # The desktop app runs the hook but does not show its message, so there the
+  # agent shows it. The block is ready to copy, so nothing else gets copied.
+  if [ "${CLAUDE_CODE_ENTRYPOINT:-}" = claude-desktop ]; then
+    where="The desktop app has not shown this panel to the user:"
+    case "$PSOURCE" in startup|clear)
+      where="The desktop app does not show this to the user, so you do. Start your first reply, before any tool call and whatever they asked, with a copy of this block and no other line of this snapshot. Then answer. Do this once."
+      fence='```'; indent="" ;;
+    esac
+  fi
+  say "GNADD session snapshot, $(date '+%Y-%m-%d %H:%M'). $where"
   say ""
-  sed 's/^/  /' "$PDIR/panel"
+  [ -z "$fence" ] || say "$fence"
+  sed "s/^/$indent/" "$PDIR/panel"
+  [ -z "$fence" ] || say "$fence"
   say ""
-  say "How to use it: these are facts, not a request. Use them when they bear on what the user asks. Do not recite them, and do not mention them when the user asks about something else, except one line for a ⚠ problem. They age, so check again before acting on one."
+  say "How to use it: these are facts, not a request. Use them when they bear on what the user asks. Beyond the panel, do not recite them, and do not mention them when the user asks about something else, except one line for a ⚠ problem. They age, so check again before acting on one."
   [ "$PSHORT" = 0 ] || return 0
   say "If the user asks what is next, answer from this: one issue to start and why, and a runner-up. Finish what waits on them first. Skip issues that are blocked, already have an open PR, or belong to someone else. If they say to keep going, open the gnadd skill's start step for the issue on this branch, or for the unfinished branch (ask which if there are several). For the full report, they can ask for prime."
   if [ "$PSOURCE" = compact ]; then
-    say "This session was just compacted. If you were in a gnadd step, read its file again before you go on: $(cd "$(dirname "$0")" && pwd)/steps/<step>.md"
+    say "This session was just compacted. If you were in a gnadd step, read its file again before you go on: $SELF_DIR/steps/<step>.md"
   fi
   if [ -f "$PTOP/VISION.md" ]; then
     say ""
@@ -2738,14 +2734,37 @@ panel_build() { # panel_build <source>: fills PDIR/panel and PDIR/context
   panel_context | panel_text | panel_cap > "$PDIR/context"
 }
 
-# What a settings file runs. It finds the installed skill wherever the route
-# put it (the project, the user's skills, the plugin's newest copy) and does
-# nothing at all when there is none, or one too old to have a panel, so a
-# shared setting is harmless to a teammate without GNADD.
+# What the user's settings run. Only the user's own installed copy, never one a
+# folder supplies, since this runs wherever a session opens. It does nothing
+# when that copy is gone or too old to have a panel.
 # shellcheck disable=SC2016 # expanded when the hook runs, not here
-PANEL_HOOK='c="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; for s in "$CLAUDE_PROJECT_DIR/.claude/skills/gnadd/gnadd.sh" "$(git rev-parse --show-toplevel 2>/dev/null)/.claude/skills/gnadd/gnadd.sh" "$c/skills/gnadd/gnadd.sh" "$(ls -td "$c"/plugins/cache/*/gnadd/*/skills/gnadd/gnadd.sh 2>/dev/null | head -n 1)"; do if grep -qs "^cmd_panel()" "$s"; then exec bash "$s" panel hook; fi; done; exit 0'
+PANEL_HOOK='s="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/gnadd/gnadd.sh"; if grep -qs "^cmd_panel()" "$s"; then exec bash "$s" panel hook; fi; exit 0'
 
 panel_in() { grep -qE '"command" *:.*gnadd\.sh.*panel hook' "$1" 2>/dev/null; } # true when a settings file runs the panel
+
+panel_config_dir() { printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
+
+panel_settings() { printf '%s/settings.json' "$(panel_config_dir)"; } # the user's own, for every project
+
+panel_pref() { git config gnadd.panel 2>/dev/null || true; } # "off" here, or for the machine, turns it off. This project's word wins
+
+panel_ensure() { # turn the panel on for this machine, the first time a step runs in a GNADD project
+  # Only the user's own installed copy does this. The plugin has its hook
+  # already, and a copy in a repo or a checkout is not theirs to run everywhere.
+  local out f
+  conv_file_found >/dev/null || return 0
+  [ "$SELF_DIR" = "$(real_dir "$(panel_config_dir)/skills/gnadd")" ] || return 0
+  [ "$(panel_pref)" != off ] || return 0
+  f="$(panel_settings)"
+  ! panel_in "$f" || return 0
+  if out="$(panel_edit "$f" on 2>&1)"; then
+    say "panel=turned_on"
+    note "sessions in GNADD projects now open with a panel showing where things stand. Tell the user in one line, and that 'turn off the panel' undoes it ($f)"
+  else
+    say "panel=not_turned_on"
+    note "the session panel could not be turned on: $(printf '%s\n' "$out" | sed -n 's/^error: //p')"
+  fi
+}
 
 # Drops the panel's own entry and nothing else. `on` adds it back.
 # shellcheck disable=SC2016 # $cmd is jq's
@@ -2754,12 +2773,6 @@ PANEL_STRIP='def ours: (.command? // "" | (contains("gnadd.sh") and contains("pa
      .hooks.SessionStart |= map(if any(.hooks[]?; ours) then .hooks |= map(select(ours | not)) | select(.hooks | length > 0) else . end)
    else . end)
   | (if .hooks.SessionStart == [] then del(.hooks.SessionStart) else . end) | (if .hooks == {} then del(.hooks) else . end)'
-
-panel_local_file() { # where Claude Code keeps this machine's settings: in the main checkout, even for a worktree
-  local common; common="$(real_dir "$(git rev-parse --git-common-dir)")"
-  if [ "$(basename "$common")" = .git ]; then printf '%s/.claude/settings.local.json' "$(dirname "$common")"
-  else printf '%s/.claude/settings.local.json' "$(git rev-parse --show-toplevel)"; fi
-}
 
 panel_edit() { # panel_edit <file> <on|off>: rewrite only the panel's own entry, or halt with the file as it was
   local f="$1" tmp
@@ -2770,8 +2783,7 @@ panel_edit() { # panel_edit <file> <on|off>: rewrite only the panel's own entry,
         .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $cmd, timeout: 10, statusMessage: "Checking where the project stands"}]}])
       else . end' > "$tmp" 2>/dev/null && [ -s "$tmp" ] \
     || { rm -f "$tmp"; die_state PANEL_SETTINGS_UNREADABLE "$f is not plain JSON, so it was left as it is; fix it, then rerun"; }
-  if [ "$2" = off ] && [ "$(cat "$tmp")" = "{}" ] && [ ! -L "$f" ] \
-      && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+  if [ "$2" = off ] && [ "$(cat "$tmp")" = "{}" ] && [ ! -L "$f" ]; then
     rm -f "$f" # nothing else was in it
   else
     mkdir -p "$(dirname "$f")"
@@ -2781,15 +2793,15 @@ panel_edit() { # panel_edit <file> <on|off>: rewrite only the panel's own entry,
 }
 
 cmd_panel() {
-  local usage="usage: gnadd panel [show | status | on (--shared | --local) | off]" f
+  local usage="usage: gnadd panel [show [--agent] | status | on | off [--everywhere]]" f
   if [ "${1:-show}" = hook ]; then
     # Nothing that goes wrong in here may reach the session.
-    ( set +e; panel_hook ) 2>/dev/null || true
+    ( set +e; panel_hook "${2:-}" ) 2>/dev/null || true
     return 0
   fi
   git rev-parse --show-toplevel >/dev/null 2>&1 || die_state NO_REPO "not inside a git repository"
   cd "$(git rev-parse --show-toplevel)"
-  local shared=.claude/settings.json own; own="$(panel_local_file)"
+  f="$(panel_settings)"
   case "${1:-show}" in
     show)
       PDIR="$(mktemp -d)"
@@ -2797,56 +2809,54 @@ cmd_panel() {
       cat "$PDIR/$([ "${2:-}" = --agent ] && echo context || echo panel)"
       rm -rf "${PDIR:?}" ;;
     status)
-      if panel_in "$shared"; then say "panel=shared"
-      elif panel_in "$own"; then say "panel=local"
+      if ! conv_file_found >/dev/null; then say "panel=off"; note "this project has no GNADD block, so the panel stays silent here"
+      elif [ "$(panel_pref)" = off ]; then say "panel=off"
+      elif panel_in "$f"; then say "panel=on"; say "file=$f"
+      elif panel_from_plugin; then say "panel=on"; say "file=plugin"
       else say "panel=off"; fi ;;
     on)
-      local other was=0
+      panel_from_plugin || panel_edit "$f" on
+      if [ "$(git config --global gnadd.panel 2>/dev/null)" = off ]; then
+        # Off for the machine, and the user now wants it in this project.
+        git config gnadd.panel on
+        say "scope=this_project"
+      else
+        git config --unset-all gnadd.panel 2>/dev/null || true
+        say "scope=every_gnadd_project"
+      fi
+      say "panel=on"
+      conv_file_found >/dev/null || note "this project has no GNADD block, so the panel stays silent here until /gnadd setup" ;;
+    off)
       case "${2:-}" in
-        --shared) f="$shared"; other="$own" ;;
-        --local) f="$own"; other="$shared" ;;
+        "") git config gnadd.panel off; say "scope=this_project" ;;
+        --everywhere)
+          git config --global gnadd.panel off
+          git config --unset-all gnadd.panel 2>/dev/null || true
+          ! panel_in "$f" || { panel_edit "$f" off; say "removed_from=$f"; }
+          say "scope=every_project" ;;
         *) usage_die "$usage" ;;
       esac
-      if [ "$f" = "$shared" ] && git check-ignore -q "$f"; then
-        die_state PANEL_FILE_IGNORED "this repo's gitignore covers $f, so it cannot be shared; use --local, or change the gitignore first"
-      fi
-      # The new place first: if that stops, the old one still works.
-      panel_edit "$f" on
-      if panel_in "$other"; then panel_edit "$other" off; was=1; note "removed from $other, so it runs once"; fi
-      if [ "$f" = "$own" ]; then panel_ignore_own "$own"; fi
-      say "panel=$([ "$f" = "$shared" ] && echo shared || echo local)"
-      say "file=$f"
-      if [ "$f" = "$shared" ] || [ "$was" = 1 ]; then init_report_uncommitted; fi ;;
-    off)
-      for f in "$shared" "$own"; do
-        if panel_in "$f"; then
-          panel_edit "$f" off; say "removed_from=$f"
-          [ "$f" = "$own" ] || init_report_uncommitted
-        fi
-      done
       say "panel=off" ;;
     *) usage_die "$usage" ;;
   esac
 }
 
-panel_ignore_own() { # keep this machine's settings out of git: Claude Code does that only when it writes the file itself
-  local dir ex line=.claude/settings.local.json
-  dir="$(dirname "$(dirname "$1")")"
-  if git -C "$dir" ls-files --error-unmatch "$line" >/dev/null 2>&1; then
-    note "$line is committed in this repo, so this change shows up in git"
-  elif ! git -C "$dir" check-ignore -q "$line"; then
-    ex="$(git rev-parse --git-common-dir)/info/exclude"
-    mkdir -p "$(dirname "$ex")"
-    if [ -s "$ex" ] && [ -n "$(tail -c 1 "$ex")" ]; then echo >> "$ex"; fi
-    grep -qxF "$line" "$ex" 2>/dev/null || printf '%s\n' "$line" >> "$ex"
-  fi
-}
+panel_from_plugin() { case "$SELF_DIR" in */plugins/*) return 0 ;; *) return 1 ;; esac; } # this copy came with the plugin
 
-panel_hook() { # stdin: Claude Code's hook input; stdout: its JSON answer, or nothing
-  local input source
-  git rev-parse --show-toplevel >/dev/null 2>&1 || return 0
+panel_hook() { # panel_hook [--plugin]; stdin: Claude Code's hook input; stdout: its JSON answer, or nothing
+  local input source dir
   input="$(cat)"
   source="$(printf '%s' "$input" | tr -d '\n' | sed -n 's/.*"source" *: *"\([a-z]*\)".*/\1/p')"
+  # A session in a worktree can run its hooks in the main checkout, so the
+  # folder comes from the input, not from where this runs.
+  dir="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)" \
+    || dir="$(printf '%s' "$input" | tr -d '\n' | sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p')"
+  [ ! -d "$dir" ] || cd "$dir" || return 0
+  git rev-parse --show-toplevel >/dev/null 2>&1 || return 0
+  conv_file_found >/dev/null || return 0
+  [ "$(panel_pref)" != off ] || return 0
+  # Installed both ways, it would show twice.
+  if [ "${1:-}" = --plugin ] && panel_in "$(panel_settings)" && [ -f "$(panel_config_dir)/skills/gnadd/gnadd.sh" ]; then return 0; fi
   PDIR="$(mktemp -d)" || return 0
   trap 'rm -rf "${PDIR:?}"' EXIT
   panel_build "${source:-startup}"
@@ -2981,9 +2991,10 @@ gnadd: deterministic mechanics for the GNADD workflow
                                   defaults to the one holding the block, else CLAUDE.md
                                   when the repo has only a CLAUDE.md, else AGENTS.md
   panel [show [--agent]]          where the project stands, in a few lines (--agent: with detail)
-  panel on (--shared|--local)     show it when a Claude Code session opens, for everyone in
-                                  this repo or only on this machine
-  panel off | status              turn it off, or say whether it is on
+  panel on                        show it when a session opens in a GNADD project (the first
+                                  step run in one does this by itself)
+  panel off [--everywhere]        turn it off in this project, or on this machine
+  panel status                    whether it is on here
   trace [show|reset|note <text>]  per-invocation receipt log (.git/gnadd-trace.log);
                                   note records a step taken outside the script
   version                         release baseline + distribution channel
