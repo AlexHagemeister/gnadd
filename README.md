@@ -283,4 +283,4 @@ Refresh your local install after changes:
 
 It installs to Claude Code. It does not remove skills that no longer exist.
 
-Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, repins the canonical-guide URLs in the help and setup files to the tag, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.
+Releases: `./scripts/release.sh vX.Y.Z`, then follow its printed steps. It stamps the version, rebuilds the copies, and reruns the tests. After the push, consumers refresh with `npx skills update -g -y` (or the project scope if that is how they installed), or with `claude plugin marketplace update gnadd` and then `claude plugin update gnadd@gnadd` for plugin installs.

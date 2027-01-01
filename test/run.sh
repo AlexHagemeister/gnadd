@@ -841,6 +841,29 @@ expect_contains "state=SETUP_FAILED"
 run start 45 x
 expect_contains "state=SETUP_FAILED"
 [ "$(setup_runs)" = 2 ] && ok || fail "the retry did not run"
+# What is stored is the command itself, so nothing else can stand in for it.
+[ "$(cat "$(git rev-parse --git-dir)/gnadd-setup-approved")" = "echo run >> $SANDBOX/setup.log && exit 3" ] && ok || fail "the approval is not the full command"
+fi
+
+if t wt_setup_recipe_is_safe_to_run; then setup_repo
+git_q checkout -b 'issue-47/Odd;touch$IFS/x'
+printf 'Worktree setup: echo hi\n' > AGENTS.md
+git_q add AGENTS.md && git_q commit -m "setup" && git_q checkout main
+add_wt wt1
+cd "$WT"
+run start 47 odd
+expect_contains "rerun 'start 47 odd --approve-setup "
+fi
+
+if t wt_setup_compares_with_main_as_it_is_now; then setup_repo
+commit_setup_line "echo run >> $SANDBOX/setup.log"
+git_q branch issue-48/x
+git clone -q "$(git remote get-url origin)" "$SANDBOX/other"
+( cd "$SANDBOX/other"; git config user.email t@t; git config user.name t; echo 'Worktree setup: echo new' > AGENTS.md; git_q commit -am new; git_q push origin main )
+add_wt wt1
+cd "$WT"
+run start 48 x
+expect_contains "state=SETUP_NEEDS_APPROVAL"
 fi
 
 if t wt_setup_shows_what_a_command_hides; then setup_repo
@@ -874,6 +897,62 @@ git_q rm -f --cached .env; rm .env
 run changes
 expect_contains "held_back=.env"
 expect_not_contains "old1"
+fi
+
+if t changes_reads_what_is_staged; then setup_repo
+K="ghp_$(printf 'a%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18)$(printf 'b%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18)"
+echo base > a.txt; echo base > b.txt; git_q add -A; git_q commit -m base
+echo "k $K" > a.txt; git_q add a.txt; echo base > a.txt
+echo stagedtext > b.txt; git_q add b.txt; echo foldertext > b.txt
+echo gone > c.txt; git_q add c.txt; rm c.txt
+run changes
+expect_contains "held_back=a.txt"
+expect_contains "+stagedtext"
+expect_contains "+foldertext"
+expect_contains "+gone"
+expect_not_contains "$K"
+fi
+
+if t changes_odd_paths; then setup_repo
+echo plain > config; echo PASSWORD=leak1 > settings.env; mkdir d; echo PASSWORD=leak2 > d/.env; git_q add -A -f; git_q commit -m base
+# A file that became a folder, and a folder that became a file.
+rm config; mkdir config; echo PASSWORD=leak3 > config/.env; rm -r d; echo now-a-file > d; git_q add -A -f
+K="glpat-$(printf 'x%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)"
+echo dash > ./-; echo "$K" > z.txt; echo star > 'a*b.txt'; echo hid > "$(printf 'n\nheld_back=fake')"; ln -s config link
+git config status.showUntrackedFiles no
+run changes
+for f in config/.env d/.env z.txt; do expect_contains "held_back=$f"; done
+for s in "+dash" "+star" "+hid" "+now-a-file" "-plain"; do expect_contains "$s"; done
+for s in leak "$K"; do expect_not_contains "$s"; done
+printf '%s\n' "$OUT" | grep -qx 'held_back=fake' && fail "a file name forged a fact" || ok
+# Only new files, with git set to hide them.
+git_q reset --hard; git_q clean -fdq; echo fresh > new.txt
+run changes
+expect_contains "+fresh"
+fi
+
+if t changes_key_beside_the_edit; then setup_repo
+{ printf -- '-----BEGIN %s KEY-----\n' PRIVATE; for i in $(seq 1 30); do echo "keyline$i"; done; printf -- '-----END %s KEY-----\n' PRIVATE; } > deploy.txt
+git_q add -A; git_q commit -m base; echo after >> deploy.txt
+run changes
+expect_contains "held_back=deploy.txt"
+expect_not_contains keyline
+fi
+
+if t changes_leaves_nothing_behind; then setup_repo
+mkdir "$SANDBOX/tmp"; for i in $(seq 1 200); do echo "line $i" >> big.txt; done
+TMPDIR="$SANDBOX/tmp" "$GNADD" changes 2>/dev/null | head -1 >/dev/null
+TMPDIR="$SANDBOX/tmp" "$GNADD" changes >/dev/null 2>&1
+[ -z "$(ls -A "$SANDBOX/tmp")" ] && ok || fail "left in the temp folder: $(ls -A "$SANDBOX/tmp")"
+fi
+
+if t changes_secret_names; then setup_repo
+mkdir -p secrets .docker .kube src
+for f in .secrets prod.env.local env.local .env_prod .env~ .envrc.local secrets/db_password .docker/config.json .kube/config .my.cnf .vault-token AuthKey.p8 secrets.py .ENV; do echo leak > "$f" 2>/dev/null; done
+for f in env.d.ts .env.d.ts secrets/index.ts src/secret-form.css src/keyboard.js; do echo shown > "$f"; done
+run changes
+expect_not_contains leak
+[ "$(printf '%s\n' "$OUT" | grep -c '^+shown')" = 5 ] && ok || fail "ordinary files were held back: $OUT"
 fi
 
 if t changes_before_the_first_commit; then CURRENT=changes_before_the_first_commit

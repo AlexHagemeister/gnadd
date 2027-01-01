@@ -20,6 +20,9 @@ bash "<skill-dir>/gnadd.sh" guard-commit
 
 ## 2. Agree what goes in
 
+Look at the changes only with this command. Never run `git diff` yourself here:
+it prints secrets into the conversation, and they stay there.
+
 ```bash
 bash "<skill-dir>/gnadd.sh" changes
 ```
@@ -29,7 +32,8 @@ This shows every change, new files included. `changes=none`: say so and stop.
 `held_back=` names a file that looks like it holds a secret. Its contents are
 kept out of this conversation on purpose, so do not open it or diff it
 yourself. Name it to the user and ask. Read it only if they say it holds no
-secret.
+secret. `not_shown=` names a change with nothing to print, such as a link to a
+folder or a repo inside this one. Mention it.
 
 Show the file list with what you would include. Ask before including anything
 doubtful: a held back file, logs, scratch or generated files, a

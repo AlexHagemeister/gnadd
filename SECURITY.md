@@ -30,7 +30,7 @@ agent's full permissions. All git mechanics here are concentrated in one
 auditable script ([`bin/gnadd`](bin/gnadd), copied verbatim into the
 `gnadd` skill), and its behavior is covered by the test suite.
 
-The script runs two kinds of command that GNADD does not write:
+The script runs three kinds of command that GNADD does not write:
 
 - **The project's worktree setup command.** When `gnadd start` runs in a linked
   worktree that has not been set up yet, it runs the `Worktree setup:` line of
@@ -42,18 +42,22 @@ The script runs two kinds of command that GNADD does not write:
   Read those on a branch from someone you do not know.
 - **The project's tests.** `gnadd test` runs the command the project defines,
   such as `npm test`, from the branch you are on.
+- **Git hooks you have turned on.** Git runs them on checkout, commit, and push,
+  as it does without GNADD. If your git setup points `core.hooksPath` into the
+  repo, a branch can bring its own hooks.
 
 By default, the rules that `gnadd init` puts on `main` let repo admins bypass
 them, and an agent using an admin's login is an admin. `--strict` leaves the
 bypass out, and setup tells you where to remove it later.
 
-The session panel adds one entry to your own Claude Code settings the first
-time a GNADD step runs in a GNADD project, and says so. When a session opens,
-the entry runs only the copy of the script installed for your user, never one
-that a folder supplies. In a folder with no GNADD block it does nothing. With
+With the skills CLI, the session panel adds one entry to your own Claude Code settings the first
+time a GNADD step runs in a GNADD project, and says so. The plugin has its own
+hook and adds no entry. When a session opens, either one runs only your
+installed copy of the script, never one that a folder supplies. In a folder with no GNADD block it does nothing. With
 one, it runs `git status` and `git fetch`, which follow that folder's own
-`.git/config`, and it gives the agent issue and PR titles and round comments,
-marked as data. "Turn off the panel everywhere" removes the entry.
+`.git/config`, and it asks GitHub through `gh` for what is open. The agent gets
+issue and PR titles, questions, round comments, the phase, and the core of
+`VISION.md`, marked as data. "Turn off the panel everywhere" removes the entry.
 
 `gnadd changes`, which checkpoint uses, names files that look like they hold
 secrets without printing them. It goes by file name and well-known key formats,

@@ -52,7 +52,7 @@ merge it.
 installed (the README has the routes),
 the GitHub CLI (`gh`) installed and authenticated, and a GitHub account.
 
-**Install skills:** see [README.md](README.md).
+**Install skills:** see [README.md](https://github.com/AlexHagemeister/gnadd/blob/main/README.md).
 
 ---
 
@@ -619,7 +619,7 @@ step that meets it, or in `steps/halts.md`.
 
 ### The skills
 
-The table in [README.md](README.md) is the one list: every step, how it is
+The table in [README.md](https://github.com/AlexHagemeister/gnadd/blob/main/README.md) is the one list: every step, how it is
 invoked, and what it does. All of them live in one skill, `gnadd`. Its
 `SKILL.md` is a short overview that sends the agent to one file per step, in
 `skills/gnadd/steps/`. Every step that touches git runs its mechanics through
@@ -764,7 +764,7 @@ the server catches the worst versions):
 This is the anti-drift log. Each entry records a deliberate choice and why it was made,
 so the reasoning doesn't evaporate and get "helpfully" reverted later. If you're about
 to change one of these, read the rationale first: it may already address your concern.
-Release-by-release history is in [CHANGELOG.md](CHANGELOG.md); the reasoning behind
+Release-by-release history is in [CHANGELOG.md](https://github.com/AlexHagemeister/gnadd/blob/main/CHANGELOG.md); the reasoning behind
 each choice lives here.
 
 ### Mechanics live in code, not prose (2026-07)
