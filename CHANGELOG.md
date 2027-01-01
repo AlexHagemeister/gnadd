@@ -7,6 +7,18 @@ change skill names, script subcommands, or workflow behavior.
 
 ## [Unreleased]
 
+### Changed
+
+- **A worktree setup command nobody reviewed no longer runs by itself (#156).**
+  `start` runs the `Worktree setup:` line unasked only when the same line is on
+  `main`. Otherwise it stops, shows you the command, and waits for your yes.
+- **Checkpoint keeps secrets out of the conversation (#156).** It names files
+  that look like they hold secrets instead of printing them. The new
+  `gnadd changes` command does this.
+- **Setup says that repo admins can bypass the rules on `main` (#156)**, and
+  how to end that.
+- **The guide ships with the skill (#156)**, so no step fetches it.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

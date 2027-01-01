@@ -457,7 +457,9 @@ linked folders exist, `state` also prints `worktrees=N` and one
 **The `Worktree setup:` line.** A `Worktree setup: <command>` line in the
 conventions file (`CLAUDE.md` or `AGENTS.md`) says how to make a fresh
 folder runnable, and `/gnadd setup` offers to write it. `start` runs it once, the first time an issue starts in a
-fresh linked folder, and prints `setup=ran`. A failure halts with
+fresh linked folder, and prints `setup=ran`. It runs unasked only when the same
+line is on `main`. Otherwise it halts with `state=SETUP_NEEDS_APPROVAL`, runs
+nothing, and waits for the user to approve that exact command. A failure halts with
 `state=SETUP_FAILED` before any code is written, and the next `start` in
 that folder retries it. `quickfix start` does not run it. With no line,
 nothing runs.
@@ -612,7 +614,7 @@ is the system working. The named states: `DIRTY_TREE`, `DIVERGED_MAIN`,
 `NOT_ISSUE_BRANCH`, `NOTHING_TO_SHIP`, `PR_CONFLICTING`, `MERGEABILITY_UNKNOWN`,
 `CHECKS_PENDING`, `CHECK_FAILED`, `NO_CHECKS`, `NOT_MERGED`, `UNMERGED_COMMITS`,
 `DELETE_REFUSED`, `BRANCH_IN_WORKTREE`, `CHECKOUT_REFUSED`, `SETUP_FAILED`,
-`DROP_NEEDS_CONFIRM`, `ITEM_CLOSED`, `QUESTION_UNANSWERED`, and rarer ones. The conversation for each state is in the
+`SETUP_NEEDS_APPROVAL`, `DROP_NEEDS_CONFIRM`, `ITEM_CLOSED`, `QUESTION_UNANSWERED`, and rarer ones. The conversation for each state is in the
 step that meets it, or in `steps/halts.md`.
 
 ### The skills
@@ -1209,6 +1211,22 @@ and marked as such for the agent, and rounds and questions count only from
 people with access to the repo.
 **Revisit if** the agent recites the panel, or people turn it off because it is
 slow or noisy.
+
+### Only a reviewed setup line runs by itself (2026-12, #156)
+**Decision:** `start` runs a `Worktree setup:` line unasked only when the same
+line is on `main`. Checkpoint reads changes through `gnadd changes`, which names
+likely secrets without printing them. Setup tells the user that admins can
+bypass the rules on `main`. The guide ships inside the skill, so no step fetches
+it.
+**Why:** a public audit flagged all four. None was malicious, but a branch from
+anyone could put a command on the user's machine, and a `.env` that git did not
+ignore went into the conversation before anyone was asked.
+**What it leaves open:** the check covers the line, not the scripts the line
+calls. Comparing those would mean knowing every package manager.
+**The admin bypass stays the default**, because someone working alone needs a
+way out. What was missing was saying so.
+**Revisit if** people approve setup lines without reading them, or files are
+held back so often that the agent starts opening them anyway.
 
 ### Skills deferred (not built speculatively)
 - **`update-issue`**: superseded (2026-09) by the round comment above. The

@@ -47,6 +47,9 @@ yourself.
 Any `result=` means you are on the branch: `created`, `resumed`,
 `created-carry`, or `created-from`. `base=origin/main` means another folder
 holds `main`, which is fine. `setup=ran` means a new worktree was prepared.
+`SETUP_NEEDS_APPROVAL` means it was not: the branch's setup command is not the
+one on `main`. Show the user the whole command and ask. Never approve it
+yourself.
 
 Any `state=` stops the work here. Read [halts.md](halts.md), settle it with
 the user, and do not go on to a plan until it is settled.

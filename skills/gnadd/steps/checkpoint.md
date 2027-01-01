@@ -21,18 +21,20 @@ bash "<skill-dir>/gnadd.sh" guard-commit
 ## 2. Agree what goes in
 
 ```bash
-git status --porcelain
-git diff HEAD
-git ls-files --others --exclude-standard | xargs -I{} git diff --no-index /dev/null {}
+bash "<skill-dir>/gnadd.sh" changes
 ```
 
-The last line shows new files, which `git diff HEAD` leaves out. If nothing
-changed, say so and stop.
+This shows every change, new files included. `changes=none`: say so and stop.
+
+`held_back=` names a file that looks like it holds a secret. Its contents are
+kept out of this conversation on purpose, so do not open it or diff it
+yourself. Name it to the user and ask. Read it only if they say it holds no
+secret.
 
 Show the file list with what you would include. Ask before including anything
-doubtful: `.env` files or credentials, logs, scratch or generated files, a
+doubtful: a held back file, logs, scratch or generated files, a
 lockfile change on its own, files in odd places. Stage only what the user
-confirms. "All" means all of it, but name any credentials you saw first.
+confirms. "All" means all of it, but name any held back file first.
 
 ## 3. Commit
 

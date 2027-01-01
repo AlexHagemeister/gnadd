@@ -130,7 +130,7 @@ The session above is one turn of a longer cycle. Each layer lives in one place, 
 Two pieces sit alongside the cycle:
 
 - **Questions on the record.** A question the agent cannot settle itself goes on the issue or PR it is about, as a comment with the options and a recommendation, and that item is assigned to the person who owns the call (`gnadd question ask`). `/gnadd prime` lists open questions, answered ones first, so a new session knows what was decided without being told. See the guide's Part 2, "Questions on the record".
-- **Worktrees.** Every loop command works inside a linked git worktree, so several issues can be in flight at once, one folder each, if you open your sessions that way. GNADD never creates or removes a folder. The conventions file can name a `Worktree setup:` command that `start` runs once in a fresh folder. To run two issues at once, follow the guide's Part 2, "Two issues at once: one worktree folder each". For one agent handing work to others, see "One agent orchestrating others" right after it.
+- **Worktrees.** Every loop command works inside a linked git worktree, so several issues can be in flight at once, one folder each, if you open your sessions that way. GNADD never creates or removes a folder. The conventions file can name a `Worktree setup:` command that `start` runs once in a fresh folder. If a branch changes that command, `start` asks you before running it. To run two issues at once, follow the guide's Part 2, "Two issues at once: one worktree folder each". For one agent handing work to others, see "One agent orchestrating others" right after it.
 
 ## The skills
 
@@ -244,7 +244,7 @@ Once per repo, ask `/gnadd setup` to turn on the workflow. Rerunning it is safe.
 bash <skill-folder>/gnadd.sh init        # add --ci for a test workflow stub
 ```
 
-The rails make GitHub itself enforce the core rules: squash-only merges with the PR body as the commit message, auto-deleted merged branches, and a ruleset on `main` that requires a PR and blocks force pushes. See GNADD.md Part 4, "The enforcement layers".
+The rails make GitHub itself enforce the core rules: squash-only merges with the PR body as the commit message, auto-deleted merged branches, and a ruleset on `main` that requires a PR and blocks force pushes. Repo admins can bypass that ruleset unless you add `--strict`. See GNADD.md Part 4, "The enforcement layers".
 
 ## Repo layout
 
@@ -253,16 +253,16 @@ The rails make GitHub itself enforce the core rules: squash-only merges with the
 | `bin/gnadd` | The mechanics script. Single source of truth for every git sequence |
 | `skills/gnadd/SKILL.md` | The overview the agent loads first: which step to open, and the rules true in every step |
 | `skills/gnadd/steps/` | One file per step, plus a few that a step opens only when needed |
-| `skills/gnadd/gnadd.sh` | A generated copy of `bin/gnadd`. Never edit it |
+| `skills/gnadd/gnadd.sh`, `skills/gnadd/GNADD.md` | Generated copies of `bin/gnadd` and the guide. Never edit them |
 | `skills/yolo-gnadd/SKILL.md` | The separate unattended skill. It reads the step files |
-| `scripts/build.sh` | Copies `bin/gnadd` into the `gnadd` skill |
+| `scripts/build.sh` | Copies `bin/gnadd` and `GNADD.md` into the `gnadd` skill |
 | `scripts/lint.sh` | The one shellcheck definition. CI runs it, and so does the full test run |
 | `scripts/sync.sh` | Rebuilds the copies and installs the skills from a local checkout |
 | `test/run.sh` | Test suite (bash and git only, `gh` is stubbed) |
 | `test/stub/gh` | The fake `gh` the suite runs against |
 | `test/routing/` | Measures whether plain requests open the right step in real Claude Code sessions. Run by hand, never in CI |
 | `test/TESTBED.md` | Procedure for an agent to run the whole loop end to end on a throwaway GitHub repo |
-| `scripts/release.sh` | Stamps the version and repins guide URLs to the release tag |
+| `scripts/release.sh` | Stamps the version, rebuilds the copies, and runs the tests |
 | `.claude-plugin/` | Plugin and marketplace manifests that make the repo installable through the Claude Code plugin manager |
 | `GNADD.md` | The workflow guide and design rationale |
 | `CHANGELOG.md` | What changed in each release |
@@ -270,7 +270,7 @@ The rails make GitHub itself enforce the core rules: squash-only merges with the
 ## Authoring (repo maintainers)
 
 - Step behavior: edit the step's file in `skills/gnadd/steps/`. Edit `skills/gnadd/SKILL.md` only for what is true in every step.
-- Git mechanics: edit `bin/gnadd`, then run `./scripts/build.sh`. `test/run.sh` fails if the copy drifts.
+- Git mechanics: edit `bin/gnadd`, then run `./scripts/build.sh`. Do the same after editing `GNADD.md`. `test/run.sh` fails if either copy drifts.
 - Always run `bash test/run.sh` before committing. Every safety guarantee is a test.
 - Run one case with `bash test/run.sh <name>`, or a set with a quoted glob (`bash test/run.sh 'question_*'`).
 - Install `shellcheck`. Without it the full run prints `lint SKIPPED`, which is not a pass: a lint error that run never saw still fails CI.

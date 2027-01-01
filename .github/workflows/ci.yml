@@ -9,8 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Skill copy in sync with bin/gnadd
+      - name: Skill copies in sync with bin/gnadd and GNADD.md
         run: |
+          diff GNADD.md skills/gnadd/GNADD.md \
+            || { echo "skills/gnadd/GNADD.md drifted, run scripts/build.sh"; exit 1; }
           diff bin/gnadd skills/gnadd/gnadd.sh \
             || { echo "skills/gnadd/gnadd.sh drifted, run scripts/build.sh"; exit 1; }
       - name: Test suite

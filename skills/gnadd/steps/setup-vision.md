@@ -5,11 +5,8 @@ read it back, they confirm, you write. The words in the file are theirs.
 
 The file has three parts: **Core** (true no matter what gets built),
 **Possibility space** (everything else, none of it a commitment), and **Open
-tensions** (what is unresolved). Read the full shape in `GNADD.md`, section
-"The intent document: VISION.md", from the repo root inside the GNADD repo or
-from this pinned URL (moved only by `scripts/release.sh`):
-
-https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.8.0/GNADD.md
+tensions** (what is unresolved). Read the full shape in the guide that comes with
+this skill, [GNADD.md](../GNADD.md), section "The intent document: VISION.md".
 
 ## 1. Look for an existing file
 
