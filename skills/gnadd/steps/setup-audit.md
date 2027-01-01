@@ -10,7 +10,7 @@ The test for every file: would an agent have to keep it up to date? If yes, it
 tracks, and it does not belong. For the reasoning, read Part 1 of the guide (a
 local `GNADD.md`, or this pinned URL, moved only by `scripts/release.sh`):
 
-https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.7.0/GNADD.md
+https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.8.0/GNADD.md
 
 ```bash
 find . -maxdepth 4 -type f \( -iname 'task*.md' -o -iname 'todo*' -o -iname 'requirements.md' -o -iname 'prd.md' -o -iname 'spec.md' -o -iname 'decisions.md' -o -iname 'progress.md' -o -iname 'status.md' -o -iname 'roadmap.md' -o -iname 'session*.md' \) \

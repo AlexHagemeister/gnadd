@@ -9,7 +9,7 @@ tensions** (what is unresolved). Read the full shape in `GNADD.md`, section
 "The intent document: VISION.md", from the repo root inside the GNADD repo or
 from this pinned URL (moved only by `scripts/release.sh`):
 
-https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.7.0/GNADD.md
+https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.8.0/GNADD.md
 
 ## 1. Look for an existing file
 
