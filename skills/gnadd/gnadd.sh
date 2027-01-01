@@ -391,10 +391,10 @@ secret_name() { # true when the path alone suggests a secret
   shopt -s nocasematch
   case "$p" in
     *.example|*.sample|*.template|*.dist|*.pub|*.d.ts) ;;
-    */.env*|*.env|*.env.local|*/env.local|*.env.prod*|*.env.stag*|*.env.dev*|*/.dev.vars*|*/.secret*|*/secret.*|*/secrets.*|*/secrets) rc=0 ;;
+    */.env.*|*/.env[-_~]*|*/.envrc*|*.env|*.env.local|*/env.local|*.env.prod*|*.env.stag*|*.env.dev*|*.env.test*|*/.dev.vars*|*/.secret*|*/secrets.py|*/secrets.h|*/secrets) rc=0 ;;
     *.pem|*.key|*.p8|*.p12|*.pfx|*.jks|*.keystore|*.kdbx|*.ppk|*/secring.*) rc=0 ;;
     */id_rsa*|*/id_dsa*|*/id_ecdsa*|*/id_ed25519*|*/.ssh/*|*/.aws/*|*/.kube/*|*/kubeconfig*|*/.docker/config.json) rc=0 ;;
-    */.netrc|*/_netrc|*/.pypirc|*/.pgpass|*/.my.cnf|*/.htpasswd|*/.git-credentials|*/.vault-token|*/credentials) rc=0 ;;
+    */.netrc|*/_netrc|*/.pypirc*|*/.pgpass|*/.my.cnf|*/.htpasswd|*/.git-credentials|*/.vault-token|*/credentials) rc=0 ;;
     *service-account*.json|*service_account*.json|*.tfvars|*.tfvars.json|*.tfstate|*.tfstate.backup) rc=0 ;;
     */secrets/*|*/*credentials*.*|*/*secret*.*) # named for secrets: data is held back, code is not
       case "$p" in
@@ -407,26 +407,27 @@ secret_name() { # true when the path alone suggests a secret
 }
 
 # Well-known key formats only. A looser pattern would hold back ordinary code.
-SECRET_RE='(^|[^A-Za-z0-9])((AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|glpat-[A-Za-z0-9_-]{20}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{32}|[sr]k_live_[A-Za-z0-9]{16}|whsec_[A-Za-z0-9+/]{24}|xox[abeprs]-[A-Za-z0-9-]{10}|AIza[0-9A-Za-z_-]{35})|hooks[.]slack[.]com/services/T|aws_secret_access_key["'"'"' ]*[=:]["'"'"' ]*[A-Za-z0-9/+]{40}|_(authToken|password) *=|-----(BEGIN|END) [A-Z ]*PRIVATE KEY'
+SECRET_RE='(^|[^A-Za-z0-9])((AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|glpat-[A-Za-z0-9_-]{20}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{32}|[sr]k_live_[A-Za-z0-9]{16}|whsec_[A-Za-z0-9+/]{24}|xox[abeprs]-[A-Za-z0-9-]{10}|AIza[0-9A-Za-z_-]{35})|hooks[.]slack[.]com/services/T|aws_secret_access_key["'"'"' ]*[=:]["'"'"' ]*[A-Za-z0-9/+]{40}|:_(authToken|auth|password) *=|^.?_auth(Token)? *=|npmAuthToken["'"'"']*[:=]|-----(BEGIN|END) [A-Z ]*PRIVATE KEY'
 
 CHANGES_TMP="" # removed on exit, however the run ends
 
 cmd_changes() {
   [ $# -eq 0 ] || usage_die "usage: gnadd changes"
-  local top f st n=0 staged
+  local top f st n=0 staged last
   top="$(git rev-parse --show-toplevel 2>/dev/null)" || die_state NO_REPO "not inside a git repository"
   cd "$top"
   st="$(git status --porcelain --untracked-files=normal)" # asked for, since a git setting can hide new files
   [ -n "$st" ] || { say "changes=none"; return 0; }
   say "changes=yes"
   printf '%s\n' "$st" | sed 's/^/  /'
-  CHANGES_TMP="$(mktemp -d)"; : > "$CHANGES_TMP/held"; : > "$CHANGES_TMP/diff"
+  CHANGES_TMP="$(mktemp -d "${TMPDIR:-/tmp}/gnadd.XXXXXX")"; : > "$CHANGES_TMP/held"; : > "$CHANGES_TMP/diff"
   # Staged and unstaged are read apart: a commit takes the staged text, which
   # can differ from what is in the folder.
   for staged in --cached --no-ext-diff; do
-    n=0
+    n=0; last=""
     while IFS= read -r -d '' f; do
-      n=$((n + 1))
+      [ "$f" != "$last" ] || continue # git lists a file in conflict twice
+      last="$f"; n=$((n + 1))
       [ "$n" != 1 ] || { [ "$staged" = --cached ] && printf '# staged\n' || printf '# not staged\n'; } >> "$CHANGES_TMP/diff"
       changes_add "$f" "$staged"
     done < <(git diff "$staged" --name-only --no-renames -z)
@@ -447,9 +448,17 @@ changes_diff() { # changes_diff <path> <--cached|--no-ext-diff|new> [flags]: one
   local f="$1" kind="$2"; shift 2
   set -- --no-color --no-ext-diff --no-textconv --no-renames --submodule=short "$@"
   if [ "$kind" = new ]; then
+    [ ! -d "$f" ] || return 0 # a link to a folder, or a repo in here: git would look inside it
     [ "$f" != - ] || f=./- # git reads a bare - as standard input
     git --no-pager diff "$@" --no-index -- /dev/null "$f" </dev/null 2>/dev/null || true
   else # a path also matches what is under it, so a folder that replaced a file is left out
+    local out=""
+    if [ "$(git ls-files -s -- ":(top,literal)$f" | cut -c1-6)" = 160000 ] || [ "$(git ls-tree HEAD -- "$f" 2>/dev/null | cut -c1-6)" = 160000 ]; then
+      # That also leaves out a submodule itself. Its diff is two commit ids,
+      # so anything longer means files are in there too.
+      out="$(git --no-pager diff "$kind" "$@" -- ":(top,literal)$f" </dev/null 2>/dev/null || true)"
+      [ "$(printf '%s\n' "$out" | grep -c '^diff --')" != 1 ] || { printf '%s\n' "$out"; return 0; }
+    fi
     git --no-pager diff "$kind" "$@" -- ":(top,literal)$f" ":(top,exclude,literal)$f/" </dev/null 2>/dev/null || true
   fi
 }

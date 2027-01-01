@@ -948,11 +948,40 @@ fi
 
 if t changes_secret_names; then setup_repo
 mkdir -p secrets .docker .kube src
-for f in .secrets prod.env.local env.local .env_prod .env~ .envrc.local secrets/db_password .docker/config.json .kube/config .my.cnf .vault-token AuthKey.p8 secrets.py .ENV; do echo leak > "$f" 2>/dev/null; done
-for f in env.d.ts .env.d.ts secrets/index.ts src/secret-form.css src/keyboard.js; do echo shown > "$f"; done
+for f in .secrets prod.env.local env.local .env_prod .env~ .envrc.local secrets/db_password .docker/config.json .kube/config .my.cnf .vault-token AuthKey.p8 secrets.py .ENV prod.env.test .pypirc.bak; do echo leak > "$f" 2>/dev/null; done
+for f in env.d.ts .env.d.ts secrets/index.ts src/secret-form.css src/keyboard.js secrets.ts secrets.md .envoy.yaml; do echo shown > "$f"; done
 run changes
 expect_not_contains leak
-[ "$(printf '%s\n' "$OUT" | grep -c '^+shown')" = 5 ] && ok || fail "ordinary files were held back: $OUT"
+[ "$(printf '%s\n' "$OUT" | grep -c '^+shown')" = 8 ] && ok || fail "ordinary files were held back: $OUT"
+fi
+
+if t changes_npm_logins_but_not_passwords_in_code; then setup_repo
+echo '//r.example/:_auth=bGVhazE=' > .npmrc; echo 'npmAuthToken: "leak2"' > .yarnrc.yml
+echo 'user.reset_password = True' > a.py; echo 'if (new_password === confirm_password) {}' > b.js
+run changes
+expect_contains "held_back=.npmrc"
+expect_contains "held_back=.yarnrc.yml"
+expect_contains "+user.reset_password"
+expect_contains "+if (new_password"
+fi
+
+if t changes_submodules_links_and_conflicts; then setup_repo
+git_q init sub; ( cd sub; git config user.email t@t; git config user.name t; git_q commit --allow-empty -m one )
+git_q add sub; run changes
+expect_contains "+Subproject commit"
+git_q commit -m sub; git_q -C sub commit --allow-empty -m two; run changes
+expect_contains "-Subproject commit"
+expect_contains "+Subproject commit"
+git_q add sub; git_q commit -m sub2
+mkdir "$SANDBOX/out"; echo outside > "$SANDBOX/out/null"; ln -s "$SANDBOX/out" dirlink
+run changes
+expect_contains "not_shown=dirlink"
+expect_not_contains outside
+rm dirlink
+echo one > c.txt; git_q add c.txt; git_q commit -m c; git_q checkout -b side; echo two > c.txt; git_q commit -am s; git_q checkout main; echo three > c.txt; git_q commit -am m
+git merge side >/dev/null 2>&1
+run changes
+[ "$(printf '%s\n' "$OUT" | grep -c '<<<<<<<')" = 1 ] && ok || fail "a conflict was not shown once: $OUT"
 fi
 
 if t changes_before_the_first_commit; then CURRENT=changes_before_the_first_commit
