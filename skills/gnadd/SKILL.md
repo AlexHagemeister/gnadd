@@ -65,5 +65,9 @@ the loop unattended, and only the user can start it, by typing it.
 - Never reset `main`, force-push, or resolve a conflict yourself.
 - If a git operation seems needed and no step covers it (an amend, a stash, a
   deletion), ask first.
+- `panel=turned_on` from the script: tell the user in one line that sessions in
+  GNADD projects now open with a panel showing where things stand, and that
+  "turn off the panel" undoes it. It happens once. `panel=not_turned_on`: give the
+  reason in one line, once, and carry on.
 - Anything that has to be kept up to date goes in an issue, a PR, or a commit,
   never in a file.

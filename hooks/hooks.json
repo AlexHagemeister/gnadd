@@ -1,0 +1,17 @@
+{
+  "description": "Shows where a GNADD project stands when a session opens. Silent in every other folder.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/skills/gnadd/gnadd.sh\" panel hook --plugin",
+            "timeout": 10,
+            "statusMessage": "Checking where the project stands"
+          }
+        ]
+      }
+    ]
+  }
+}

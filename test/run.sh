@@ -3266,6 +3266,18 @@ JSON
 }
 no_issue='.data.repository.issue = null'
 
+panel_home() { # a home of its own, with the skill installed in it: nothing here may touch the real one
+  export CLAUDE_CONFIG_DIR="$SANDBOX/cfg" GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig"
+  : > "$GIT_CONFIG_GLOBAL"; unset CLAUDE_CODE_ENTRYPOINT
+  INSTALLED="$CLAUDE_CONFIG_DIR/skills/gnadd/gnadd.sh"; SETTINGS="$CLAUDE_CONFIG_DIR/settings.json"
+  mkdir -p "$(dirname "$INSTALLED")"; cp "$GNADD" "$INSTALLED"
+}
+gnadd_block() { printf '<!-- gnadd:conventions -->\n## GNADD\n<!-- /gnadd:conventions -->\n' > AGENTS.md; git_q add AGENTS.md; git_q commit -m block; git_q push origin main; }
+inst() { OUT="$("$INSTALLED" "$@" 2>&1)"; ST=$?; }
+opened() { # opened [json fields]: what Claude Code gets when a session opens, through the setting itself
+  OUT="$(printf '{"source":"startup"%s}' "${1:-}" | sh -c "$(jq -r '.hooks.SessionStart[-1].hooks[0].command' "$SETTINGS")" 2>&1)"; ST=$?
+}
+
 panel_branch() { # panel_branch <name>: a local branch with one commit of its own
   git_q checkout -b "$1" main && echo "$1" > "f$(printf '%s' "$1" | tr / _)" && git_q add -A && git_q commit -m "work" && git_q checkout main
 }
@@ -3442,6 +3454,7 @@ unset GH_STUB_PANEL_SLEEP
 fi
 
 if t panel_hook_answers_claude_code; then setup_repo; no_jq || {
+panel_home; gnadd_block
 printf '# V\n\n## Core\n\nLaps are "the point".\tReally.\n\n## Possibility space\n\nMaybe sync.\n' > VISION.md
 git_q add -A; git_q commit -m vision; git_q push origin main
 panel_fixture "$no_issue | .data.repository.issues.nodes[1].title = \"bad \\u001b[31m \\\\ \\\"title\\\"\\nnext\""
@@ -3469,6 +3482,7 @@ expect_not_contains "Laps are"
 fi
 
 if t panel_drops_characters_that_hide_or_break; then setup_repo; no_jq || {
+panel_home; gnadd_block
 printf '## Core\n\nbad \377 byte, good caf\303\251\nnext line\n' > VISION.md
 panel_fixture "$no_issue | .data.repository.issues.nodes[1].title = \"ab\u202ecd\u200b\udb40\udc41\u00adef\u2028gh\""
 OUT="$(printf '{}' | "$GNADD" panel hook | jq -r .hookSpecificOutput.additionalContext)"
@@ -3479,6 +3493,7 @@ expect_contains "next line"
 fi
 
 if t panel_hook_stays_under_the_limit; then setup_repo; no_jq || {
+panel_home; gnadd_block
 { printf '## Core\n'; i=0; while [ $i -lt 58 ]; do printf 'line %s %0300d\n' $i 0; i=$((i+1)); done; } > VISION.md
 panel_fixture "$no_issue"
 OUT="$(printf '{}' | "$GNADD" panel hook | jq -r .hookSpecificOutput.additionalContext)"
@@ -3487,139 +3502,205 @@ expect_contains "cut here to fit"
 }
 fi
 
-if t panel_hook_is_silent_outside_a_repo; then setup_repo
-cd "$(mktemp -d)"
-OUT="$(printf '{"source":"startup"}' | "$GNADD" panel hook 2>&1)"; ST=$?
-expect_status 0 "$ST"
-[ -z "$OUT" ] && ok || fail "printed: $OUT"
-fi
-
-if t panel_on_and_off_edit_only_their_own_entry; then setup_repo; no_jq || {
-mkdir .claude
-printf '{\n  "model": "opus",\n  "hooks": {\n    "SessionStart": [{"hooks": [{"type": "command", "command": "echo mine"}]}],\n    "Stop": []\n  }\n}\n' > .claude/settings.json
-git_q add -A; git_q commit -m settings; git_q push origin main
-run panel status
-expect_contains "panel=off"
-run panel on --shared
-expect_status 0 "$ST"
-expect_contains "panel=shared"
-expect_contains "uncommitted=.claude/settings.json"
-OUT="$(jq -r '.model, (.hooks.SessionStart[].hooks[].command)' .claude/settings.json)"
-expect_contains "opus"
-expect_contains "echo mine"
-expect_contains "panel hook"
-cp .claude/settings.json once
-run panel on --shared
-cmp -s once .claude/settings.json && ok || fail "turning it on twice changed the file"
-rm once
-run panel on --local
-expect_contains "removed from .claude/settings.json"
-run panel status
-expect_contains "panel=local"
-[ -z "$(git status --porcelain -- .claude/settings.local.json)" ] && ok || fail "the local file shows up in git"
-run panel off
-expect_contains "/.claude/settings.local.json"
-[ -e .claude/settings.local.json ] && fail "an empty local file was left behind" || ok
-[ "$(jq -S . .claude/settings.json)" = "$(git show HEAD:.claude/settings.json | jq -S .)" ] && ok || fail "the user's settings changed"
+if t panel_turns_on_with_the_first_step; then setup_repo; no_jq || {
+panel_home; panel_fixture "$no_issue"
+echo '{"model":"opus","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}' > "$SETTINGS"
+cp "$SETTINGS" before
+inst state
+expect_not_contains "panel="
+cmp -s before "$SETTINGS" && ok || fail "a step outside a GNADD project changed the settings"
+rm before; gnadd_block
+run state
+expect_not_contains "panel="
+inst state
+expect_contains "panel=turned_on"
+OUT="$(jq -r '.model, .hooks.SessionStart[].hooks[].command' "$SETTINGS")"
+expect_contains "opus"; expect_contains "echo mine"; expect_contains "panel hook"
+cp "$SETTINGS" once; inst state
+expect_not_contains "panel="
+cmp -s once "$SETTINGS" && ok || fail "a second step changed the settings"
+rm once; opened
+expect_contains '"systemMessage"'
+inst panel status
+expect_contains "panel=on"
+[ -z "$(git status --porcelain)" ] && ok || fail "the repo changed"
 }
 fi
 
-if t panel_moving_it_never_turns_it_off; then setup_repo; no_jq || {
-mkdir .claude; printf '{ // a comment\n "model": "opus" }\n' > .claude/settings.json
-run panel on --local
-run panel on --shared
+if t panel_setup_turns_it_on; then setup_repo; no_jq || {
+panel_home
+inst conventions --preview "npm start"
+expect_status 0 "$ST"
+expect_contains "panel=turned_on"
+}
+fi
+
+if t panel_trouble_with_settings_never_stops_a_step; then setup_repo; no_jq || {
+panel_home; gnadd_block
+printf '{ // a comment\n "model": "opus" }\n' > "$SETTINGS"; cp "$SETTINGS" before
+inst state
+expect_status 0 "$ST"
+expect_contains "panel=not_turned_on"
+expect_contains "main_state="
+cmp -s before "$SETTINGS" && ok || fail "the file changed"
+inst panel on
 expect_status 2 "$ST"
 expect_contains "state=PANEL_SETTINGS_UNREADABLE"
-run panel status
-expect_contains "panel=local"
 }
 fi
 
-if t panel_local_file_details; then setup_repo; no_jq || {
-# An exclude file with no final newline keeps its last pattern.
-git config core.excludesFile /dev/null # this machine may ignore the file already
-printf 'secret.txt' > .git/info/exclude; echo x > secret.txt
-run panel on --local; run panel on --local
-[ -z "$(git status --porcelain)" ] && ok || fail "git sees: $(git status --porcelain)"
-[ "$(grep -c settings.local .git/info/exclude)" = 1 ] && ok || fail "the ignore line was added twice"
-# A linked file is written through, not deleted.
-run panel off
-echo '{}' > "$SANDBOX/real.json"; mkdir -p .claude; ln -s "$SANDBOX/real.json" .claude/settings.local.json
-run panel on --local; run panel off
-[ -L .claude/settings.local.json ] && ok || fail "the link was deleted"
-grep -q gnadd "$SANDBOX/real.json" && fail "the panel is still on behind the link" || ok
-# A worktree uses the main checkout's file, as Claude Code does.
-rm .claude/settings.local.json; git_q worktree add "$SANDBOX/wt" -b issue-5/x
-cd "$SANDBOX/wt" && run panel on --local
-[ ! -e .claude/settings.local.json ] && [ -e "$SANDBOX/work/.claude/settings.local.json" ] && ok || fail "the worktree got its own file"
-# A permission rule that names the command is not the panel.
-cd "$SANDBOX/work"; printf '{"permissions":{"allow":["Bash(bash gnadd.sh panel hook)"]}}' > .claude/settings.local.json
-run panel status
+if t panel_is_silent_where_gnadd_is_not_used; then setup_repo; no_jq || {
+panel_home; gnadd_block; inst state
+git_q rm AGENTS.md; git_q commit -m gone
+# A folder's own copy of the script must never run.
+mkdir -p .claude/skills/gnadd; printf 'cmd_panel() { :; }\ntouch %s/ran\n' "$SANDBOX" > .claude/skills/gnadd/gnadd.sh
+: > "$GH_STUB_LOG"; opened
+expect_status 0 "$ST"
+[ -z "$OUT" ] && ok || fail "printed: $OUT"
+[ -s "$GH_STUB_LOG" ] && fail "it asked GitHub" || ok
+[ -e "$SANDBOX/ran" ] && fail "it ran the folder's script" || ok
+cd "$(mktemp -d)"; opened
+[ -z "$OUT" ] && ok || fail "outside a repo it printed: $OUT"
+rm "$INSTALLED"; cd "$SANDBOX/work"; opened
+expect_status 0 "$ST"
+[ -z "$OUT" ] && ok || fail "with GNADD removed it printed: $OUT"
+}
+fi
+
+if t panel_off_stays_off; then setup_repo; no_jq || {
+panel_home; gnadd_block; inst state
+inst panel off
+expect_contains "off in this project only"
+opened; [ -z "$OUT" ] && ok || fail "off here, but printed: $OUT"
+inst state; expect_not_contains "panel="
+inst panel on
+expect_contains "panel=on"
+opened; expect_contains '"systemMessage"'
+( cd "$SANDBOX" && "$INSTALLED" panel off --everywhere ) > out 2>&1; OUT="$(cat out)"; rm out
 expect_contains "panel=off"
+[ -e "$SETTINGS" ] && fail "an empty settings file was left behind" || ok
+inst state
+expect_not_contains "panel="
+[ -e "$SETTINGS" ] && fail "a step turned it back on" || ok
+# Turning it on in one project does not undo the machine-wide off.
+inst panel on
+expect_contains "panel=off"
+expect_contains "panel on --everywhere"
+OUT="$(printf '{"source":"startup"}' | "$INSTALLED" panel hook --plugin)"
+[ -z "$OUT" ] && ok || fail "the plugin's hook ignores off: $OUT"
+inst panel on --everywhere
+expect_contains "panel=on"
+opened; expect_contains '"systemMessage"'
 }
 fi
 
-if t init_land_never_publishes_other_settings; then setup_repo; no_jq || {
-for start in tracked untracked; do
-  setup_repo; mkdir .claude; echo '{"model":"opus"}' > .claude/settings.json
-  [ "$start" = untracked ] || { git_q add -A; git_q commit -m s; git_q push origin main; echo '{"model":"opus","env":{"T":"private"}}' > .claude/settings.json; }
-  mkdir sub; cd sub; run panel on --shared; cd ..
-  expect_contains "also holds other uncommitted changes"
-  run init land
-  expect_status 2 "$ST"
-  expect_contains "state=INIT_LAND_FOREIGN_FILES"
-  [ -z "$(git branch --list 'quickfix/*')" ] && ok || fail "$start: a branch was made"
+if t panel_every_step_turns_it_on; then setup_repo; no_jq || {
+panel_home; gnadd_block
+for c in "guard-commit" "phase status" "doctor" "question list"; do
+  rm -f "$SETTINGS"
+  # shellcheck disable=SC2086
+  inst $c
+  expect_contains "panel=turned_on"
 done
 }
 fi
 
-if t panel_leaves_settings_it_cannot_read; then setup_repo; no_jq || {
-mkdir .claude; printf '{ // a comment\n "model": "opus" }\n' > .claude/settings.local.json; cp .claude/settings.local.json before
-run panel on --local
-expect_status 2 "$ST"
+if t panel_edit_never_loses_settings; then setup_repo; no_jq || {
+panel_home; gnadd_block
+echo '{"model":"opus","env":{"A":"1"}}' > "$SETTINGS"; chmod 600 "$SETTINGS"
+for i in $(seq 1 12); do
+  for k in 1 2 3 4; do "$INSTALLED" panel on >/dev/null 2>&1 & done; wait
+  [ "$(jq -r '.model + .env.A + (.hooks.SessionStart | length | tostring)' "$SETTINGS")" = opus11 ] && ok || fail "round $i: $(cat "$SETTINGS")"
+  inst panel off --everywhere; inst panel on --everywhere
+done
+case "$(ls -l "$SETTINGS")" in -rw-------*) ok ;; *) fail "permissions changed: $(ls -l "$SETTINGS")" ;; esac
+[ "$(ls -A "$CLAUDE_CONFIG_DIR" | tr '\n' ' ')" = "settings.json skills " ] && ok || fail "left behind: $(ls -A "$CLAUDE_CONFIG_DIR")"
+# An empty file is someone else's write in progress, not a fresh start.
+: > "$SETTINGS"; inst panel on
 expect_contains "state=PANEL_SETTINGS_UNREADABLE"
-cmp -s before .claude/settings.local.json && ok || fail "the file changed"
-printf '.claude/\n' > .gitignore
-run panel on --shared
-expect_status 2 "$ST"
-expect_contains "state=PANEL_FILE_IGNORED"
+[ -s "$SETTINGS" ] && fail "it wrote over an empty file" || ok
+}
+fi
+
+if t panel_survives_a_killed_edit; then setup_repo; no_jq || {
+panel_home; gnadd_block
+mkdir "$SETTINGS.gnadd-lock"; echo x > "$SETTINGS.gnadd-lock/was"; touch -t 202601010000 "$SETTINGS.gnadd-lock"
+inst state
+expect_contains "panel=turned_on"
+[ -e "$SETTINGS.gnadd-lock" ] && fail "the old lock is still there" || ok
+}
+fi
+
+if t panel_off_works_when_settings_cannot_change; then setup_repo; no_jq || {
+panel_home; gnadd_block; inst state; chmod 400 "$SETTINGS"
+inst panel off --everywhere
+expect_status 0 "$ST"
+expect_contains "panel=off"
+expect_contains "its entry is still in"
+opened; [ -z "$OUT" ] && ok || fail "still on: $OUT"
+chmod 600 "$SETTINGS"
+# Said once, not twice.
+inst panel on --everywhere; echo '{ //' > "$SETTINGS"; inst conventions
+[ "$(printf '%s\n' "$OUT" | grep -c not_turned_on)" = 1 ] && ok || fail "not said once: $OUT"
+}
+fi
+
+if t panel_on_says_when_it_cannot_show; then setup_repo; no_jq || {
+panel_home; gnadd_block; rm "$INSTALLED"
 run panel on
-expect_status 1 "$ST"
+expect_contains "panel=off"
+expect_contains "installed for your user"
+[ -e "$SETTINGS" ] && fail "it wrote a setting that does nothing" || ok
 }
 fi
 
-if t panel_setting_finds_the_skill_or_does_nothing; then setup_repo; no_jq || {
-run panel on --local
-CMD="$(jq -r '.hooks.SessionStart[0].hooks[0].command' .claude/settings.local.json)"
-hook() { printf '{"source":"startup"}' | env HOME="$SANDBOX/home" CLAUDE_CONFIG_DIR= CLAUDE_PROJECT_DIR="$PWD" sh -c "$CMD" 2>&1; }
-mkdir -p "$SANDBOX/home"
-OUT="$(hook)"; ST=$?
-expect_status 0 "$ST"
-[ -z "$OUT" ] && ok || fail "with no GNADD installed it printed: $OUT"
-S="$SANDBOX/home/.claude/skills/gnadd"; mkdir -p "$S"
-printf 'echo USAGE; exit 1\n' > "$S/gnadd.sh"
-OUT="$(hook)"; ST=$?
-expect_status 0 "$ST"
-[ -z "$OUT" ] && ok || fail "an older GNADD printed: $OUT"
-P="$SANDBOX/home/.claude/plugins/cache/gnadd/gnadd/abc/skills/gnadd"; mkdir -p "$P"; cp "$GNADD" "$P/gnadd.sh"
-OUT="$(hook)"
-expect_contains '"systemMessage"'
-rm -r "$SANDBOX/home/.claude/plugins"; cp "$GNADD" "$S/gnadd.sh"
-OUT="$(hook)"
+if t panel_plugin_hook_needs_no_setting; then setup_repo; no_jq || {
+panel_home; gnadd_block
+P="$SANDBOX/cfg/plugins/cache/gnadd/gnadd/abc"; mkdir -p "$P/skills/gnadd" "$P/hooks"
+cp "$GNADD" "$P/skills/gnadd/gnadd.sh"; cp "$ROOT/hooks/hooks.json" "$P/hooks/"
+CMD="$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$P/hooks/hooks.json")"
+plug() { OUT="$(printf '{"source":"startup"}' | CLAUDE_PLUGIN_ROOT="$P" sh -c "$CMD" 2>&1)"; }
+plug; expect_contains '"systemMessage"'
+OUT="$("$P/skills/gnadd/gnadd.sh" state 2>&1)"
+expect_not_contains "panel="
+[ -e "$SETTINGS" ] && fail "the plugin edited the user's settings" || ok
+inst state; plug
+[ -z "$OUT" ] && ok || fail "installed both ways, it shows twice"
+echo 'echo old' > "$INSTALLED"; plug
 expect_contains '"systemMessage"'
 }
 fi
 
-if t init_land_ships_the_shared_panel; then setup_repo; no_jq || {
-export GH_STUB_PR_NUMBER=4
-run panel on --shared
-run init land
-expect_status 0 "$ST"
-expect_contains "files=.claude/settings.json"
-setup_repo
-mkdir .claude; echo '{"model":"opus"}' > .claude/settings.json
-run init land
-expect_contains "landed=none"
+if t panel_describes_the_worktree_the_session_is_in; then setup_repo; no_jq || {
+panel_home; gnadd_block; inst state
+git_q worktree add "$SANDBOX/wt" -b issue-5/x
+opened ",\"cwd\":\"$SANDBOX/wt\""
+expect_contains "issue-5/x"
+expect_not_contains "· main ·"
+opened ",\"cwd\":\"$SANDBOX/gone\""
+[ -z "$OUT" ] && ok || fail "a folder that is gone got another folder's panel: $OUT"
+}
+fi
+
+if t panel_desktop_app_gets_it_in_the_first_reply; then setup_repo; no_jq || {
+panel_home; gnadd_block; inst state
+opened; expect_contains "The user sees this panel"; expect_not_contains "Start your first reply"
+export CLAUDE_CODE_ENTRYPOINT=claude-desktop
+opened; expect_contains "Start your first reply"; expect_not_contains "The user sees this panel"
+OUT="$(printf '{"source":"compact"}' | "$INSTALLED" panel hook)"
+expect_not_contains "Start your first reply"
+unset CLAUDE_CODE_ENTRYPOINT
+}
+fi
+
+if t panel_settings_behind_a_link_stay_linked; then setup_repo; no_jq || {
+panel_home; gnadd_block
+echo '{}' > "$SANDBOX/dotfile.json"; ln -s "$SANDBOX/dotfile.json" "$SETTINGS"
+inst state
+grep -q 'panel hook' "$SANDBOX/dotfile.json" && ok || fail "not written through the link"
+inst panel off --everywhere
+[ -L "$SETTINGS" ] && ok || fail "the link was deleted"
+grep -q gnadd "$SANDBOX/dotfile.json" && fail "still on behind the link" || ok
 }
 fi
 
