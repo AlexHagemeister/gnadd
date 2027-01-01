@@ -3570,22 +3570,64 @@ fi
 if t panel_off_stays_off; then setup_repo; no_jq || {
 panel_home; gnadd_block; inst state
 inst panel off
-expect_contains "scope=this_project"
+expect_contains "off in this project only"
 opened; [ -z "$OUT" ] && ok || fail "off here, but printed: $OUT"
 inst state; expect_not_contains "panel="
 inst panel on
+expect_contains "panel=on"
 opened; expect_contains '"systemMessage"'
-inst panel off --everywhere
+( cd "$SANDBOX" && "$INSTALLED" panel off --everywhere ) > out 2>&1; OUT="$(cat out)"; rm out
+expect_contains "panel=off"
 [ -e "$SETTINGS" ] && fail "an empty settings file was left behind" || ok
 inst state
 expect_not_contains "panel="
 [ -e "$SETTINGS" ] && fail "a step turned it back on" || ok
+# Turning it on in one project does not undo the machine-wide off.
 inst panel on
-expect_contains "scope=this_project"
-opened; expect_contains '"systemMessage"'
-inst panel off --everywhere
+expect_contains "panel=off"
+expect_contains "panel on --everywhere"
 OUT="$(printf '{"source":"startup"}' | "$INSTALLED" panel hook --plugin)"
 [ -z "$OUT" ] && ok || fail "the plugin's hook ignores off: $OUT"
+inst panel on --everywhere
+expect_contains "panel=on"
+opened; expect_contains '"systemMessage"'
+}
+fi
+
+if t panel_every_step_turns_it_on; then setup_repo; no_jq || {
+panel_home; gnadd_block
+for c in "guard-commit" "phase status" "doctor" "question list"; do
+  rm -f "$SETTINGS"
+  # shellcheck disable=SC2086
+  inst $c
+  expect_contains "panel=turned_on"
+done
+}
+fi
+
+if t panel_edit_never_loses_settings; then setup_repo; no_jq || {
+panel_home; gnadd_block
+echo '{"model":"opus","env":{"A":"1"}}' > "$SETTINGS"; chmod 600 "$SETTINGS"
+for i in $(seq 1 12); do
+  for k in 1 2 3 4; do "$INSTALLED" panel on >/dev/null 2>&1 & done; wait
+  [ "$(jq -r '.model + .env.A + (.hooks.SessionStart | length | tostring)' "$SETTINGS")" = opus11 ] && ok || fail "round $i: $(cat "$SETTINGS")"
+  inst panel off --everywhere; inst panel on --everywhere
+done
+case "$(ls -l "$SETTINGS")" in -rw-------*) ok ;; *) fail "permissions changed: $(ls -l "$SETTINGS")" ;; esac
+[ "$(ls -A "$CLAUDE_CONFIG_DIR" | tr '\n' ' ')" = "settings.json skills " ] && ok || fail "left behind: $(ls -A "$CLAUDE_CONFIG_DIR")"
+# An empty file is someone else's write in progress, not a fresh start.
+: > "$SETTINGS"; inst panel on
+expect_contains "state=PANEL_SETTINGS_UNREADABLE"
+[ -s "$SETTINGS" ] && fail "it wrote over an empty file" || ok
+}
+fi
+
+if t panel_on_says_when_it_cannot_show; then setup_repo; no_jq || {
+panel_home; gnadd_block; rm "$INSTALLED"
+run panel on
+expect_contains "panel=off"
+expect_contains "installed for your user"
+[ -e "$SETTINGS" ] && fail "it wrote a setting that does nothing" || ok
 }
 fi
 
@@ -3601,6 +3643,8 @@ expect_not_contains "panel="
 [ -e "$SETTINGS" ] && fail "the plugin edited the user's settings" || ok
 inst state; plug
 [ -z "$OUT" ] && ok || fail "installed both ways, it shows twice"
+echo 'echo old' > "$INSTALLED"; plug
+expect_contains '"systemMessage"'
 }
 fi
 
@@ -3610,6 +3654,8 @@ git_q worktree add "$SANDBOX/wt" -b issue-5/x
 opened ",\"cwd\":\"$SANDBOX/wt\""
 expect_contains "issue-5/x"
 expect_not_contains "· main ·"
+opened ",\"cwd\":\"$SANDBOX/gone\""
+[ -z "$OUT" ] && ok || fail "a folder that is gone got another folder's panel: $OUT"
 }
 fi
 

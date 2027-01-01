@@ -104,8 +104,9 @@ To turn it on or off when the user asks:
 
 ```bash
 bash "<skill-dir>/gnadd.sh" panel off              # this project
-bash "<skill-dir>/gnadd.sh" panel off --everywhere # every project here
-bash "<skill-dir>/gnadd.sh" panel on
+bash "<skill-dir>/gnadd.sh" panel off --everywhere # this whole machine
+bash "<skill-dir>/gnadd.sh" panel on               # this project again
+bash "<skill-dir>/gnadd.sh" panel on --everywhere  # undoes the machine-wide off
 ```
 
 If they don't say which, "off" means this project. Say so. These can stop, with
@@ -113,7 +114,10 @@ the settings file as it was:
 
 - `PANEL_NEEDS_JQ`: the edit needs `jq`. The user can install it and rerun.
 - `PANEL_SETTINGS_UNREADABLE`: the user's Claude Code settings file is not
-  plain JSON, or could not be written. Show the message. The user fixes it.
+  plain JSON, could not be written, or was being changed. Show the message. The
+  user fixes it, or you rerun.
+- `PANEL_GITCONFIG_FAILED`: the machine-wide off is kept in the user's global
+  git config, and it could not be written. Show the message.
 
 ## 6. Land the files
 

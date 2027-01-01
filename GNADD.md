@@ -1194,7 +1194,9 @@ and nobody would have known to make it. The plugin carries the hook. The skills
 CLI can't, so the first step run in a GNADD project adds one entry to the user's
 own settings and says so. Nothing goes in the repo, so nobody's machine gets a
 command from a teammate. The entry runs only the user's own installed copy,
-never a script that a folder supplies, and stays silent without a GNADD block.
+never a copy that a folder supplies, and stays silent without a GNADD block.
+With a block, it runs `git status` and `git fetch`, which follow that folder's
+own `.git/config` as git always does.
 **In the desktop app the agent shows it** at the top of its first reply, because
 the app runs the hook without displaying its message.
 **It never holds up or breaks a session.** GitHub gets two queries and four
