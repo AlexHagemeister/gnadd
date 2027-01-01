@@ -39,6 +39,11 @@
 #   GH_STUB_ITEM_READ_FAIL set = reading an item's state and assignees fails (404)
 #   GH_STUB_QREAD_FAIL    set = reading an item's question rows fails (404)
 #   GH_STUB_ISSUE_CLOSE_FAIL set = `issue close` fails
+#   GH_STUB_PANEL_JSON    file answering the panel's two GraphQL queries; gnadd's own
+#                         filter runs on it with the real jq (unset = they fail)
+#   GH_STUB_PANEL_SLEEP   seconds each query takes
+#   GH_STUB_PANEL_PRS_SLEEP seconds only the PR query takes
+#   GH_STUB_PANEL_NO_ISSUE set = the branch's issue does not exist, which fails the query
 
 set -u
 
@@ -134,6 +139,21 @@ case "$1" in
         exit 0 ;;
       *"-X DELETE"*/assignees*) [ -n "${GH_STUB_UNASSIGN_FAIL:-}" ] && exit 1; exit 0 ;;
     esac
+    if [ "$2" = graphql ]; then
+      [ -z "${GH_STUB_PANEL_SLEEP:-}" ] || sleep "$GH_STUB_PANEL_SLEEP"
+      [ -n "${GH_STUB_PANEL_JSON:-}" ] || exit 1
+      # Each query gets only what it asks for.
+      part='.data.repository |= (del(.pullRequests)
+        | .assigned = {nodes: [.issues.nodes[] | select(.assignees.nodes | length > 0)]}
+        | .labeled = {nodes: [.issues.nodes[] | select(any(.labels.nodes[]; .name == "question"))]})'
+      case "$*" in
+        *has=true*) [ -z "${GH_STUB_PANEL_NO_ISSUE:-}" ] || { echo 'gh: Could not resolve to an Issue with the number of 14.' >&2; exit 1; } ;;
+        *has=false*) part="$part | .data.repository.issue = null" ;;
+        *) [ -z "${GH_STUB_PANEL_PRS_SLEEP:-}" ] || sleep "$GH_STUB_PANEL_PRS_SLEEP"
+           part='.data.repository |= {pullRequests}' ;;
+      esac
+      jq "$part" "$GH_STUB_PANEL_JSON" | jq -r "$jq_expr"; exit
+    fi
     case "$jq_expr" in
       *'(.state)'*)
         [ -n "${GH_STUB_ITEM_READ_FAIL:-}" ] && not_found

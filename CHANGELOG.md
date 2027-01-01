@@ -7,6 +7,16 @@ change skill names, script subcommands, or workflow behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **The session panel (#148).** Opening a Claude Code session can now show where
+  the project stands before you type anything: branch, uncommitted files, the
+  issue in progress with its last round and your last feedback, the phase, what
+  is waiting on you, and unfinished branches. The agent gets the same facts, so
+  "keep going" and "what's next?" work without `/gnadd prime`. It is off until
+  you turn it on. `/gnadd setup` offers it, for everyone in the repo or only on
+  your machine. `gnadd panel` prints it at any time.
+
 ## [0.7.0] - 2026-12-31
 
 GNADD is now one skill, `gnadd`, with a file per step (#146). The old command

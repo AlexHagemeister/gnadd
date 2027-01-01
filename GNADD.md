@@ -247,6 +247,9 @@ once" below).
 
 ### 1. `/gnadd prime`: start here when you pick up work
 
+If the session panel is on (`/gnadd setup` offers it), you already see the
+short version when a session opens. Prime is the full report.
+
 Read-only and always safe. It fetches the latest from GitHub and reports: what the
 project looks like, what branch you're on, the open phase if there is one, open
 issues, PRs in flight, what recently shipped. These things in its output deserve
@@ -1175,6 +1178,29 @@ itself asks now. Every other stop stayed.
 file, so the overview tells the agent to read the step again.
 **Revisit if** plain requests start opening the wrong step, or a stop is
 crossed in a compacted session. `test/routing/` measures both.
+
+### The session panel shows where things stand (2026-12, #148)
+**Decision:** `gnadd panel` gathers the branch, the issue in progress, its last
+round and feedback, the phase, what waits on the user, and unfinished branches.
+A project can have Claude Code run it when a session opens. The user sees about
+six lines, and the agent gets those plus the open issues, PRs, questions, and
+the core of `VISION.md`. `/gnadd setup` offers it, shared through the repo or on
+one machine only.
+**Why:** every session began with the user typing prime, and nothing showed that
+the agent and the user had the same picture.
+**It states facts and suggests nothing.** The next step is the user's to name.
+`/gnadd prime` stays as the full report.
+**It never holds up or breaks a session.** GitHub gets two queries and four
+seconds, and what is missing is said. The setting looks for the installed skill
+each time, so it survives updates and does nothing for someone without GNADD.
+**A reopened conversation gets less:** branch, uncommitted files, and problems,
+with no call to GitHub. A compacted one gets everything again, plus a reminder
+to reread the step it was on.
+**Text from GitHub is data.** It is cut short, cleaned of control characters,
+and marked as such for the agent, and rounds and questions count only from
+people with access to the repo.
+**Revisit if** the agent recites the panel, or people turn it off because it is
+slow or noisy.
 
 ### Skills deferred (not built speculatively)
 - **`update-issue`**: superseded (2026-09) by the round comment above. The

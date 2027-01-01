@@ -8,6 +8,9 @@ Get a project onto GNADD and keep it there. Three jobs, usually once each:
 - **Check how well a repo follows the workflow:** read
   [setup-audit.md](setup-audit.md) and follow that instead.
 
+To turn the session panel on or off in a repo that is already set up, do only
+step 5, then step 6 if it changed a shared file.
+
 If the user names none, run `gnadd.sh state`. `conventions=old_names` means
 the repo's GNADD block is from an older version: refresh it with this page.
 Otherwise ask which, and say that this page changes the repo's GitHub settings
@@ -88,7 +91,39 @@ all of them with the wording you suggest, and change only what they approve. A
 fix in the conventions file lands with this PR. Other files go through
 `/gnadd quickfix` afterwards.
 
-## 5. Land the files
+## 5. Offer the session panel
+
+Skip this if `gnadd.sh panel status` already says `shared` or `local`, unless
+the user wants to change it.
+
+Run `gnadd.sh panel` and show the user what it prints. Explain: Claude Code can
+show this each time a session opens here, and the agent gets the same facts, so
+nobody has to ask for `prime` first. It only reads. A session can open up to
+about five seconds later when GitHub is slow. Then ask which they want:
+
+- **Everyone in this repo:** `panel on --shared`. It goes in
+  `.claude/settings.json` and lands with this PR. A teammate without GNADD sees
+  no change. Claude Code reads that file only in the folder the session starts
+  in, so open sessions at the top of the repo.
+- **Only on this machine:** `panel on --local`. It goes in
+  `.claude/settings.local.json`, which stays out of git.
+- **No:** change nothing.
+
+```bash
+bash "<skill-dir>/gnadd.sh" panel on --shared   # or --local, or: panel off
+```
+
+It starts with the next session. The script changes only its own entry, though
+it may reindent the file. If it stops, the file is as it was:
+
+- `PANEL_NEEDS_JQ`: the edit needs `jq`. The user can install it and rerun, or
+  go on without the panel.
+- `PANEL_SETTINGS_UNREADABLE`: the settings file is not plain JSON, or could
+  not be written. Show the message. The user fixes the file.
+- `PANEL_FILE_IGNORED`: the repo ignores that file, so it cannot be shared.
+  Offer `--local`.
+
+## 6. Land the files
 
 ```bash
 bash "<skill-dir>/gnadd.sh" init land
@@ -107,16 +142,18 @@ bash "<skill-dir>/gnadd.sh" cleanup <PR> quickfix/gnadd-init
 - `NO_CHECKS`: say nothing automated checked it. Rerun with `--no-check` only
   with the user's go-ahead.
 - `CHECK_FAILED`: stop. The user decides.
-- `INIT_LAND_FOREIGN_FILES`: other changes are in the tree. Ask how to handle
-  them, then rerun.
+- `INIT_LAND_FOREIGN_FILES`: other changes are in the tree, or
+  `.claude/settings.json` holds the user's own edits besides the panel. Ask how
+  to handle them, then rerun.
 - `NOT_ON_MAIN`: stop. The files were written in this folder: say where they
-  are. Rerunning steps 2, 4, and 5 from the folder that holds `main` is safe,
+  are. Rerunning steps 2, 4, 5, and 6 from the folder that holds `main` is safe,
   and the copies left here are the user's to remove.
 - `PUSH_FAILED`: the commit is on `quickfix/gnadd-init`. Once access is fixed,
   run `ship push`, create the PR, and carry on from `ship merge`.
 
-## 6. Report
+## 7. Report
 
-Two lists. **Done:** each rail, the block and its preview line, and the PR.
+Two lists. **Done:** each rail, the block and its preview line, the panel
+and who sees it, and the PR.
 **Still yours:** anything uncommitted, CI if not added, and `VISION.md` or the
 first issue. Offer those two. Do not start either unasked.
