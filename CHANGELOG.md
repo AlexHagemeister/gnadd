@@ -7,6 +7,8 @@ change skill names, script subcommands, or workflow behavior.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
 ### Added
 
 - **The session panel (#148, #152).** Opening a Claude Code session in a GNADD
@@ -378,7 +380,8 @@ no published tags; this entry summarizes the project as first released.
   `help-gnadd`; `gnadd-audit` became `audit-gnadd`).
 - Author-local sync installs to both Cursor and Claude Code by default.
 
-[Unreleased]: https://github.com/AlexHagemeister/gnadd/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/AlexHagemeister/gnadd/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AlexHagemeister/gnadd/compare/v0.4.0...v0.5.0
