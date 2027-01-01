@@ -22,10 +22,9 @@ a plain question, just answer it. Run no git commands except `doctor`.
   that each PR does what they meant, in whatever way suits them.
 - `gnadd.sh trace show` lists every script call made from this folder.
 
-For the reasons, or anything not covered here, read the full guide at this
-pinned URL (moved only by `scripts/release.sh`):
-
-https://raw.githubusercontent.com/AlexHagemeister/gnadd/v0.8.0/GNADD.md
+For the reasons, or anything not covered here, read the full guide, which
+comes with this skill: [GNADD.md](../GNADD.md). It is long, so search it for
+the section you need.
 
 ## Repair a bad git state
 

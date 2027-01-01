@@ -38,7 +38,9 @@ the reason.
 - `NO_TESTS`: say nothing automated checked this, so the review before merge
   is the only safeguard.
 
-If there are uncommitted changes, show them and commit what the user confirms,
+If there are uncommitted changes, show them with `gnadd.sh changes`, never with
+`git diff`, and open no file it lists as `held_back=`. Commit what the user
+confirms,
 with a conventional message ending `Closes #<N>`.
 
 ## 3. Push

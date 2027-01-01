@@ -46,6 +46,13 @@ Add `--ci` if the user wants a small GitHub Actions test workflow, and
 `--strict` if they want no admin bypass. Say which rails changed and which
 already held.
 
+**Tell them about the bypass.** `admin_bypass=yes`: the rules stop everyone
+except repo admins, and that includes you when you use an admin's login. It is
+there so someone working alone can get out of a jam. Say so in one or two
+plain lines, and that emptying the bypass list in the repo's Settings > Rules >
+gnadd-main ends it. `ruleset=exists`: the rules were left as they are, so point
+to that same list.
+
 - `merge_policy=failed`: relay the script's note about repo Settings.
 - `ruleset=failed`: `main` is not protected. If `ruleset_error=` says to
   upgrade or make the repo public, the user chooses: make it public, upgrade,

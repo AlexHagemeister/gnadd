@@ -21,6 +21,7 @@ The script prints its own message and often a recipe or a folder
 | `CARRY_HAS_EXISTING_BRANCH` | `--carry`, but the issue has a branch | Offer a supervised stash, or abort |
 | `FROM_NOT_FOUND`, `FROM_IS_MAIN`, `FROM_HAS_EXISTING_BRANCH` | `--from` cannot use that branch | Report and ask. Never merge two branches to fix it |
 | `SETUP_FAILED` | The `Worktree setup:` command failed. You are on the branch, but the folder is not ready | Stop, show the output, write no code. Once fixed, rerun plain `start <N> <slug>` |
+| `SETUP_NEEDS_APPROVAL` | The `Worktree setup:` command is not the one on `main`, so nothing ran. You are on the branch | Show the user the whole `setup_command=` line and what it does. Run the printed `--approve-setup` command only on their yes. If they say no, run nothing. Work can go on without the setup, though `start` asks again in this folder. Never approve it yourself |
 | `QF_BRANCH_EXISTS` | That quickfix branch exists | Finish or drop the old one, on the user's word |
 | `DETACHED_HEAD`, `NOT_ISSUE_BRANCH`, `NOT_QUICKFIX_BRANCH`, `ON_MAIN` | Wrong place for this command | Stop. Agree where the work belongs |
 

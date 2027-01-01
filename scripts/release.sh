@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Cut a GNADD release: verify the changelog entry, stamp the version, repin
-# the canonical-guide URLs to the release tag, rebuild skill copies, and run
-# the tests. Prints the final commit/tag/release commands instead of running
+# Cut a GNADD release: verify the changelog entry, stamp the version,
+# rebuild the skill copies, and run the tests. Prints the final commit/tag/release commands instead of running
 # them: the release commit goes through the normal loop like any other
 # change, and the GitHub Release is created after the tag exists.
 #
@@ -54,22 +53,13 @@ fi
 # 1. Stamp the CLI version.
 sed -i.bak -E "s/^VERSION=\"[^\"]*\"/VERSION=\"$VERSION\"/" bin/gnadd && rm bin/gnadd.bak
 
-# 2. Repin the canonical guide URLs to the release tag (raw.githubusercontent
-#    resolves tag names directly). This is the only sanctioned way to move
-#    the pin (see the help, setup-audit, and setup-vision files).
-for f in skills/gnadd/steps/help.md skills/gnadd/steps/setup-audit.md skills/gnadd/steps/setup-vision.md; do
-  sed -i.bak -E \
-    "s#raw\.githubusercontent\.com/AlexHagemeister/gnadd/[^/]+/GNADD\.md#raw.githubusercontent.com/AlexHagemeister/gnadd/$TAG/GNADD.md#g" \
-    "$f" && rm "$f.bak"
-done
-
-# 3. Rebuild skill copies and verify everything still holds.
+# 2. Rebuild skill copies and verify everything still holds.
 ./scripts/build.sh
 bash test/run.sh
 
 echo
 echo "Release $TAG prepared. Ship it through the loop:"
-echo "  1. review the diff (changelog + version stamp + repinned URLs + skill copies)"
+echo "  1. review the diff (changelog + version stamp + skill copies)"
 echo "  2. land it through the full loop: the diff touches bin/ and the gnadd.sh copies,"
 echo "     so quickfix refuses it. Open a release issue, then move these changes onto"
 echo "     its branch (from a dirty main: gnadd start <N> <slug> --carry), commit"

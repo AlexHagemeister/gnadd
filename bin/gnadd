@@ -277,6 +277,7 @@ trace_on_exit() {
   # or command substitution, i.e. straight into the trace line (issue #38).
   # Drain it to /dev/null first, then build and append the line whole.
   printf '\n' >/dev/null 2>&1 || true
+  [ -z "$CHANGES_TMP" ] || rm -rf "${CHANGES_TMP:?}"
   { [ -n "$TRACE_FILE" ] && [ -n "$TRACE_CMD" ]; } || return 0
   local ts br
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || ts=""
@@ -379,7 +380,108 @@ cmd_state() {
   fi
 }
 
+# ---------------------------------------------------------------- changes
+#
+# What a commit would hold, for the agent to read. A file that looks like it
+# holds a secret is named and never printed, because whatever the agent reads
+# stays in the conversation.
+
+secret_name() { # true when the path alone suggests a secret
+  local p="/$1" rc=1
+  shopt -s nocasematch
+  case "$p" in
+    *.example|*.sample|*.template|*.dist|*.pub|*.d.ts) ;;
+    */.env.*|*/.env[-_~]*|*/.envrc*|*.env|*.env.local|*/env.local|*.env.prod*|*.env.stag*|*.env.dev*|*.env.test*|*/.dev.vars*|*/.secret*|*/secrets.py|*/secrets.h|*/secrets) rc=0 ;;
+    *.pem|*.key|*.p8|*.p12|*.pfx|*.jks|*.keystore|*.kdbx|*.ppk|*/secring.*) rc=0 ;;
+    */id_rsa*|*/id_dsa*|*/id_ecdsa*|*/id_ed25519*|*/.ssh/*|*/.aws/*|*/.kube/*|*/kubeconfig*|*/.docker/config.json) rc=0 ;;
+    */.netrc|*/_netrc|*/.pypirc*|*/.pgpass|*/.my.cnf|*/.htpasswd|*/.git-credentials|*/.vault-token|*/credentials) rc=0 ;;
+    *service-account*.json|*service_account*.json|*.tfvars|*.tfvars.json|*.tfstate|*.tfstate.backup) rc=0 ;;
+    */secrets/*|*/*credentials*.*|*/*secret*.*) # named for secrets: data is held back, code is not
+      case "$p" in
+        *.[chm]|*.cc|*.cpp|*.cs|*.go|*.rs|*.java|*.kt|*.swift|*.py|*.rb|*.php|*.sh|*.js|*.jsx|*.mjs|*.cjs|*.ts|*.tsx|*.vue|*.svelte|*.css|*.scss|*.html|*.md|*.mdx) ;;
+        *) rc=0 ;;
+      esac ;;
+  esac
+  shopt -u nocasematch
+  return "$rc"
+}
+
+# Well-known key formats only. A looser pattern would hold back ordinary code.
+SECRET_RE='(^|[^A-Za-z0-9])((AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22}|glpat-[A-Za-z0-9_-]{20}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{32}|[sr]k_live_[A-Za-z0-9]{16}|whsec_[A-Za-z0-9+/]{24}|xox[abeprs]-[A-Za-z0-9-]{10}|AIza[0-9A-Za-z_-]{35})|hooks[.]slack[.]com/services/T|aws_secret_access_key["'"'"' ]*[=:]["'"'"' ]*[A-Za-z0-9/+]{40}|:_(authToken|auth|password) *=|^.?_auth(Token)? *=|npmAuthToken["'"'"']*[:=]|-----(BEGIN|END) [A-Z ]*PRIVATE KEY'
+
+CHANGES_TMP="" # removed on exit, however the run ends
+
+cmd_changes() {
+  [ $# -eq 0 ] || usage_die "usage: gnadd changes"
+  local top f st n=0 staged last
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || die_state NO_REPO "not inside a git repository"
+  cd "$top"
+  st="$(git status --porcelain --untracked-files=normal)" # asked for, since a git setting can hide new files
+  [ -n "$st" ] || { say "changes=none"; return 0; }
+  say "changes=yes"
+  printf '%s\n' "$st" | sed 's/^/  /'
+  CHANGES_TMP="$(mktemp -d "${TMPDIR:-/tmp}/gnadd.XXXXXX")"; : > "$CHANGES_TMP/held"; : > "$CHANGES_TMP/diff"
+  # Staged and unstaged are read apart: a commit takes the staged text, which
+  # can differ from what is in the folder.
+  for staged in --cached --no-ext-diff; do
+    n=0; last=""
+    while IFS= read -r -d '' f; do
+      [ "$f" != "$last" ] || continue # git lists a file in conflict twice
+      last="$f"; n=$((n + 1))
+      [ "$n" != 1 ] || { [ "$staged" = --cached ] && printf '# staged\n' || printf '# not staged\n'; } >> "$CHANGES_TMP/diff"
+      changes_add "$f" "$staged"
+    done < <(git diff "$staged" --name-only --no-renames -z)
+  done
+  n=0
+  while IFS= read -r -d '' f; do
+    n=$((n + 1)); [ "$n" != 1 ] || printf '# new files\n' >> "$CHANGES_TMP/diff"
+    changes_add "$f" new
+  done < <(git ls-files --others --exclude-standard -z)
+  if grep -q '^held_back=' "$CHANGES_TMP/held"; then
+    sort -u "$CHANGES_TMP/held"
+    note "held back files look like they hold secrets, so their contents are not shown. Do not open them. Name them to the user and ask"
+  else sort -u "$CHANGES_TMP/held"; fi
+  cat "$CHANGES_TMP/diff"
+}
+
+changes_diff() { # changes_diff <path> <--cached|--no-ext-diff|new> [flags]: one file's diff, reading nothing else
+  local f="$1" kind="$2"; shift 2
+  set -- --no-color --no-ext-diff --no-textconv --no-renames --submodule=short "$@"
+  if [ "$kind" = new ]; then
+    [ ! -d "$f" ] || return 0 # a link to a folder, or a repo in here: git would look inside it
+    [ "$f" != - ] || f=./- # git reads a bare - as standard input
+    git --no-pager diff "$@" --no-index -- /dev/null "$f" </dev/null 2>/dev/null || true
+  else # a path also matches what is under it, so a folder that replaced a file is left out
+    local out=""
+    if [ "$(git ls-files -s -- ":(top,literal)$f" | cut -c1-6)" = 160000 ] || [ "$(git ls-tree HEAD -- "$f" 2>/dev/null | cut -c1-6)" = 160000 ]; then
+      # That also leaves out a submodule itself. Its diff is two commit ids,
+      # so anything longer means files are in there too.
+      out="$(git --no-pager diff "$kind" "$@" -- ":(top,literal)$f" </dev/null 2>/dev/null || true)"
+      [ "$(printf '%s\n' "$out" | grep -c '^diff --')" != 1 ] || { printf '%s\n' "$out"; return 0; }
+    fi
+    git --no-pager diff "$kind" "$@" -- ":(top,literal)$f" ":(top,exclude,literal)$f/" </dev/null 2>/dev/null || true
+  fi
+}
+
+changes_text() { # everything one file holds, before and after, so a key next to the change counts too
+  if [ "$2" != new ]; then changes_diff "$1" "$2" -U1000000
+  elif [ -f "$1" ] && [ ! -L "$1" ]; then cat "./$1" 2>/dev/null || true; fi
+}
+
+changes_add() { # changes_add <path> <kind>: show one file's diff, or only name the file
+  local fact=""
+  if secret_name "$1" || changes_text "$1" "$2" | LC_ALL=C grep -E -e "$SECRET_RE" >/dev/null; then fact=held_back
+  else
+    changes_diff "$1" "$2" > "$CHANGES_TMP/one"
+    if [ -s "$CHANGES_TMP/one" ]; then cat "$CHANGES_TMP/one" >> "$CHANGES_TMP/diff"; else fact=not_shown; fi
+  fi
+  [ -z "$fact" ] || printf '%s=%s\n' "$fact" "$(printf '%s' "$1" | LC_ALL=C tr '[:cntrl:]' '?')" >> "$CHANGES_TMP/held"
+}
+
 # ---------------------------------------------------------------- start
+
+SETUP_APPROVED="" # the id given to start --approve-setup
+START_ARGS=""     # the number and slug as given, once checked, for recipes that are run as printed
 
 cmd_start() {
   start_branch "$@"
@@ -426,10 +528,33 @@ setup_line_value() { # setup_line_value <file>
 }
 
 setup_command() { # the command start would run: the line's value, empty for no line or none
-  local f v inner
+  local f
   f="$(git rev-parse --show-toplevel)/$(conv_file_read)"
-  [ -f "$f" ] || return 0
-  v="$(setup_line_value "$f")"
+  [ ! -f "$f" ] || setup_command_in "$f"
+}
+
+setup_on_main() { # true when <command> is the setup line of a conventions file on main, where it was reviewed
+  local ref f tmp found=1
+  fetch_origin >/dev/null 2>&1 || true # a resume may not have, and an old copy of main answers wrongly
+  for ref in "refs/remotes/origin/$MAIN" refs/remotes/origin/HEAD "refs/heads/$MAIN"; do
+    ! git rev-parse --verify --quiet "$ref" >/dev/null || break
+  done
+  tmp="$(mktemp)"
+  for f in $CONV_FILES; do
+    git show "$ref:$f" > "$tmp" 2>/dev/null || continue
+    [ "$(setup_command_in "$tmp")" != "$1" ] || found=0
+  done
+  rm -f "$tmp"
+  return "$found"
+}
+
+setup_shown() { # a command as the user must see it: bytes that could hide part of it are spelled out
+  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]'; then printf '%s' "$1" | LC_ALL=C cat -v; else printf '%s' "$1"; fi
+}
+
+setup_command_in() { # setup_command_in <file>
+  local v inner
+  v="$(setup_line_value "$1")"
   # Markdown habit: a value that is exactly one backtick-wrapped span is the
   # command inside it. Any other backtick is shell syntax and is left alone.
   case "$v" in
@@ -446,7 +571,16 @@ worktree_setup() {
   gitdir="$(setup_gitdir)" || return 0
   cmd="$(setup_command)"
   [ -n "$cmd" ] || return 0
-  say "setup_command=$cmd"
+  say "setup_command=$(setup_shown "$cmd")"
+  # Only a command that is on main runs unasked. Any other came with this
+  # branch or an uncommitted edit, so nobody may have read it yet. The
+  # approval names this exact text and holds for this folder.
+  local id; id="$(printf '%s' "$cmd" | git hash-object --stdin)"
+  [ "$SETUP_APPROVED" != "$id" ] || printf '%s' "$cmd" > "$gitdir/gnadd-setup-approved"
+  if ! setup_on_main "$cmd" && [ "$(cat "$gitdir/gnadd-setup-approved" 2>/dev/null)" != "$cmd" ]; then
+    : > "$gitdir/gnadd-setup.log" # marks the setup as unfinished, so the rerun works on a dirty tree
+    die_state SETUP_NEEDS_APPROVAL "nothing ran. This setup command is not the one on $MAIN, so show it to the user. Only if they approve it, rerun 'start $START_ARGS --approve-setup $id'"
+  fi
   # Output goes to a file, never a pipe, so start returns when the command
   # exits even if it leaves a process (a dev server) running. It is printed
   # afterwards with every line prefixed and ended, and a carriage return
@@ -459,9 +593,7 @@ worktree_setup() {
   ( cd "$top" && sh -c "$cmd" ) </dev/null >"$log" 2>&1 || rc=$?
   LC_ALL=C awk '{ sub(/\r$/, ""); gsub(/\r/, "\n  | "); print "  | " $0 }' "$log" 2>/dev/null || true
   if [ "$rc" -ne 0 ]; then
-    local n slug
-    n="${br#issue-}"; n="${n%%/*}"; slug="${br#*/}"
-    die_state SETUP_FAILED "worktree setup failed (exit $rc): this folder is not ready, so write no code here yet. $br is checked out. Fix the cause, then rerun 'start $n $slug' (no other flags) to retry the setup"
+    die_state SETUP_FAILED "worktree setup failed (exit $rc): this folder is not ready, so write no code here yet. $br is checked out. Fix the cause, then rerun 'start $START_ARGS' (no other flags) to retry the setup"
   fi
   : > "$gitdir/gnadd-setup-done"
   say "setup=ran"
@@ -473,14 +605,16 @@ start_branch() {
     case "$1" in
       --carry) carry=1 ;;
       --from) shift; from="${1:-}"; [ -n "$from" ] || usage_die "--from needs a branch name" ;;
+      --approve-setup) shift; SETUP_APPROVED="${1:-}"; [ -n "$SETUP_APPROVED" ] || usage_die "--approve-setup needs the id from SETUP_NEEDS_APPROVAL" ;;
       *) args+=("$1") ;;
     esac
     shift
   done
-  [ ${#args[@]} -eq 2 ] || usage_die "usage: gnadd start <issue-number> <slug> [--carry | --from <branch>]"
+  [ ${#args[@]} -eq 2 ] || usage_die "usage: gnadd start <issue-number> <slug> [--carry | --from <branch>] [--approve-setup <id>]"
   local n="${args[0]}" slug="${args[1]}"
   [[ "$n" =~ ^[0-9]+$ ]] || usage_die "issue number must be numeric, got: $n"
   [[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]] || usage_die "slug must be kebab-case, got: $slug"
+  START_ARGS="$n $slug"
   { [ "$carry" = 1 ] && [ -n "$from" ]; } && usage_die "--carry and --from are separate rescues; pick one"
 
   # Setup retry on a dirty tree: this folder is already on the issue's branch,
@@ -1258,6 +1392,7 @@ cmd_init() {
   existing="$("$GH" api "repos/$repo/rulesets" --jq '.[].name' 2>/dev/null | grep -cx 'gnadd-main' || true)"
   if [ "$existing" != "0" ]; then
     say "ruleset=exists"
+    note "init leaves these rules as they are, --strict included. Who can bypass them is listed in repo Settings > Rules > gnadd-main"
   else
     local bypass='[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]'
     [ "$strict" = 1 ] && bypass='[]'
@@ -1285,7 +1420,8 @@ cmd_init() {
 RULESET
     then
       say "ruleset=created"
-      [ "$strict" = 1 ] && note "strict mode: no bypass. Even admins must go through PRs"
+      if [ "$strict" = 1 ]; then say "admin_bypass=no"; note "strict mode: no bypass. Even admins must go through PRs"
+      else say "admin_bypass=yes"; note "repo admins, and any agent using an admin's login, can still push straight to $MAIN. Tell the user. To end that, empty the bypass list in repo Settings > Rules > gnadd-main"; fi
     else
       say "ruleset=failed"
       # The cause decides what to tell the user (a 403 "Upgrade to GitHub Pro
@@ -2925,6 +3061,7 @@ main() {
   esac
   case "$cmd" in
     state)        cmd_state "$@" ;;
+    changes)      cmd_changes "$@" ;;
     start)        cmd_start "$@" ;;
     drop)         cmd_drop "$@" ;;
     push)         cmd_push "$@" ;;
@@ -2992,8 +3129,13 @@ main() {
 gnadd: deterministic mechanics for the GNADD workflow
 
   state [--no-fetch]              snapshot: branch, tree, stashes, main classification
+  changes                         the diff a commit would hold, new files included; files
+                                  that look like secrets are named, never printed
   start <N> <slug> [--carry]      resume or create issue-<N>/<slug> safely
   start <N> <slug> --from <branch> rename a rescued branch into issue-<N>/<slug>, commits intact
+  start <N> <slug> --approve-setup <id>
+                                  run a worktree setup command that is not on main, once
+                                  the user has approved it
   drop <branch> [--yes]           delete a branch no PR will land; lists its commits, refuses without --yes
   push                            checkpoint push: branch to origin, sets upstream, never forces
   guard-commit                    refuse commits on main/master/detached HEAD

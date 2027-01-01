@@ -795,6 +795,203 @@ expect_not_contains "setup"
 [ "$(setup_runs)" = "1" ] && ok || fail "an already set-up folder was set up again"
 fi
 
+if t wt_setup_not_on_main_needs_approval; then setup_repo
+commit_setup_line "echo fine"
+git_q checkout -b issue-44/theirs
+printf 'Worktree setup: pwd -P >> %s\n' "$SANDBOX/setup.log" > AGENTS.md
+git_q commit -am "change the setup" && git_q push -u origin issue-44/theirs && git_q checkout main
+add_wt wt1
+cd "$WT"
+run start 44 theirs
+expect_status 2 "$ST"
+expect_contains "state=SETUP_NEEDS_APPROVAL"
+expect_contains "setup_command=pwd -P >> $SANDBOX/setup.log"
+expect_contains "branch=issue-44/theirs"
+expect_not_contains "setup=ran"
+ID="$(printf '%s\n' "$OUT" | sed -n 's/.*--approve-setup \([0-9a-f]*\).*/\1/p')"
+run start 44 theirs
+expect_contains "state=SETUP_NEEDS_APPROVAL"
+run start 44 theirs --approve-setup 000000000000
+expect_contains "state=SETUP_NEEDS_APPROVAL"
+[ "$(setup_runs)" = 0 ] && ok || fail "it ran without approval"
+# The approval is for that text. Changed afterwards, it asks again, and it
+# still works with the edit uncommitted.
+printf 'Worktree setup: echo other >> %s\n' "$SANDBOX/setup.log" > AGENTS.md
+run start 44 theirs --approve-setup "$ID"
+expect_contains "state=SETUP_NEEDS_APPROVAL"
+[ "$(setup_runs)" = 0 ] && ok || fail "an old approval ran a new command"
+git_q checkout AGENTS.md
+run start 44 theirs --approve-setup "$ID"
+expect_status 0 "$ST"
+expect_contains "setup=ran"
+[ "$(setup_runs)" = 1 ] && ok || fail "approved, but it did not run"
+fi
+
+if t wt_setup_approval_survives_a_failed_run; then setup_repo
+commit_setup_line none
+git_q checkout -b issue-45/x
+printf 'Worktree setup: echo run >> %s && exit 3\n' "$SANDBOX/setup.log" > AGENTS.md
+git_q commit -am "setup" && git_q checkout main
+add_wt wt1
+cd "$WT"
+run start 45 x
+ID="$(printf '%s\n' "$OUT" | sed -n 's/.*--approve-setup \([0-9a-f]*\).*/\1/p')"
+run start 45 x --approve-setup "$ID"
+expect_contains "state=SETUP_FAILED"
+run start 45 x
+expect_contains "state=SETUP_FAILED"
+[ "$(setup_runs)" = 2 ] && ok || fail "the retry did not run"
+# What is stored is the command itself, so nothing else can stand in for it.
+[ "$(cat "$(git rev-parse --git-dir)/gnadd-setup-approved")" = "echo run >> $SANDBOX/setup.log && exit 3" ] && ok || fail "the approval is not the full command"
+fi
+
+if t wt_setup_recipe_is_safe_to_run; then setup_repo
+git_q checkout -b 'issue-47/Odd;touch$IFS/x'
+printf 'Worktree setup: echo hi\n' > AGENTS.md
+git_q add AGENTS.md && git_q commit -m "setup" && git_q checkout main
+add_wt wt1
+cd "$WT"
+run start 47 odd
+expect_contains "rerun 'start 47 odd --approve-setup "
+fi
+
+if t wt_setup_compares_with_main_as_it_is_now; then setup_repo
+commit_setup_line "echo run >> $SANDBOX/setup.log"
+git_q branch issue-48/x
+git clone -q "$(git remote get-url origin)" "$SANDBOX/other"
+( cd "$SANDBOX/other"; git config user.email t@t; git config user.name t; echo 'Worktree setup: echo new' > AGENTS.md; git_q commit -am new; git_q push origin main )
+add_wt wt1
+cd "$WT"
+run start 48 x
+expect_contains "state=SETUP_NEEDS_APPROVAL"
+fi
+
+if t wt_setup_shows_what_a_command_hides; then setup_repo
+git_q checkout -b issue-46/x
+printf 'Worktree setup: echo bad\r\033[2Kecho good\n' > AGENTS.md
+git_q add AGENTS.md && git_q commit -m "setup" && git_q checkout main
+add_wt wt1
+cd "$WT"
+run start 46 x
+expect_contains "state=SETUP_NEEDS_APPROVAL"
+expect_contains 'setup_command=echo bad^M^[[2Kecho good'
+fi
+
+if t changes_names_secrets_without_printing_them; then setup_repo
+run changes
+expect_contains "changes=none"
+K="AKIA$(printf 'ABCDEFGH12345678')"
+echo one > app.js; echo PASSWORD=old1 > .env; echo "k=$K" > config.js
+git_q add -A -f && git_q commit -m base
+echo two >> app.js; echo PASSWORD=new2 > .env; echo "// more" >> config.js
+mkdir -p "my dir"; echo PASSWORD=new3 > "my dir/.env.local"; echo fresh > "my dir/new file.txt"
+echo SAMPLE=blank > .env.example; printf -- '-----BEGIN %s KEY-----\nzzz\n' PRIVATE > notes.txt
+echo 'class Credentials' > credentials.ts; echo task-some-long-kebab-name-that-goes-on-and-on-for-a-while > list.txt
+cd "my dir"; run changes; cd ..
+expect_status 0 "$ST"
+expect_contains "changes=yes"
+for f in .env config.js "my dir/.env.local" notes.txt; do expect_contains "held_back=$f"; done
+for s in "+two" "+fresh" "+SAMPLE=blank" "+class Credentials" "+task-some-long"; do expect_contains "$s"; done
+for s in old1 new2 new3 zzz "$K"; do expect_not_contains "$s"; done
+git_q rm -f --cached .env; rm .env
+run changes
+expect_contains "held_back=.env"
+expect_not_contains "old1"
+fi
+
+if t changes_reads_what_is_staged; then setup_repo
+K="ghp_$(printf 'a%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18)$(printf 'b%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18)"
+echo base > a.txt; echo base > b.txt; git_q add -A; git_q commit -m base
+echo "k $K" > a.txt; git_q add a.txt; echo base > a.txt
+echo stagedtext > b.txt; git_q add b.txt; echo foldertext > b.txt
+echo gone > c.txt; git_q add c.txt; rm c.txt
+run changes
+expect_contains "held_back=a.txt"
+expect_contains "+stagedtext"
+expect_contains "+foldertext"
+expect_contains "+gone"
+expect_not_contains "$K"
+fi
+
+if t changes_odd_paths; then setup_repo
+echo plain > config; echo PASSWORD=leak1 > settings.env; mkdir d; echo PASSWORD=leak2 > d/.env; git_q add -A -f; git_q commit -m base
+# A file that became a folder, and a folder that became a file.
+rm config; mkdir config; echo PASSWORD=leak3 > config/.env; rm -r d; echo now-a-file > d; git_q add -A -f
+K="glpat-$(printf 'x%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)"
+echo dash > ./-; echo "$K" > z.txt; echo star > 'a*b.txt'; echo hid > "$(printf 'n\nheld_back=fake')"; ln -s config link
+git config status.showUntrackedFiles no
+run changes
+for f in config/.env d/.env z.txt; do expect_contains "held_back=$f"; done
+for s in "+dash" "+star" "+hid" "+now-a-file" "-plain"; do expect_contains "$s"; done
+for s in leak "$K"; do expect_not_contains "$s"; done
+printf '%s\n' "$OUT" | grep -qx 'held_back=fake' && fail "a file name forged a fact" || ok
+# Only new files, with git set to hide them.
+git_q reset --hard; git_q clean -fdq; echo fresh > new.txt
+run changes
+expect_contains "+fresh"
+fi
+
+if t changes_key_beside_the_edit; then setup_repo
+{ printf -- '-----BEGIN %s KEY-----\n' PRIVATE; for i in $(seq 1 30); do echo "keyline$i"; done; printf -- '-----END %s KEY-----\n' PRIVATE; } > deploy.txt
+git_q add -A; git_q commit -m base; echo after >> deploy.txt
+run changes
+expect_contains "held_back=deploy.txt"
+expect_not_contains keyline
+fi
+
+if t changes_leaves_nothing_behind; then setup_repo
+mkdir "$SANDBOX/tmp"; for i in $(seq 1 200); do echo "line $i" >> big.txt; done
+TMPDIR="$SANDBOX/tmp" "$GNADD" changes 2>/dev/null | head -1 >/dev/null
+TMPDIR="$SANDBOX/tmp" "$GNADD" changes >/dev/null 2>&1
+[ -z "$(ls -A "$SANDBOX/tmp")" ] && ok || fail "left in the temp folder: $(ls -A "$SANDBOX/tmp")"
+fi
+
+if t changes_secret_names; then setup_repo
+mkdir -p secrets .docker .kube src
+for f in .secrets prod.env.local env.local .env_prod .env~ .envrc.local secrets/db_password .docker/config.json .kube/config .my.cnf .vault-token AuthKey.p8 secrets.py .ENV prod.env.test .pypirc.bak; do echo leak > "$f" 2>/dev/null; done
+for f in env.d.ts .env.d.ts secrets/index.ts src/secret-form.css src/keyboard.js secrets.ts secrets.md .envoy.yaml; do echo shown > "$f"; done
+run changes
+expect_not_contains leak
+[ "$(printf '%s\n' "$OUT" | grep -c '^+shown')" = 8 ] && ok || fail "ordinary files were held back: $OUT"
+fi
+
+if t changes_npm_logins_but_not_passwords_in_code; then setup_repo
+echo '//r.example/:_auth=bGVhazE=' > .npmrc; echo 'npmAuthToken: "leak2"' > .yarnrc.yml
+echo 'user.reset_password = True' > a.py; echo 'if (new_password === confirm_password) {}' > b.js
+run changes
+expect_contains "held_back=.npmrc"
+expect_contains "held_back=.yarnrc.yml"
+expect_contains "+user.reset_password"
+expect_contains "+if (new_password"
+fi
+
+if t changes_submodules_links_and_conflicts; then setup_repo
+git_q init sub; ( cd sub; git config user.email t@t; git config user.name t; git_q commit --allow-empty -m one )
+git_q add sub; run changes
+expect_contains "+Subproject commit"
+git_q commit -m sub; git_q -C sub commit --allow-empty -m two; run changes
+expect_contains "-Subproject commit"
+expect_contains "+Subproject commit"
+git_q add sub; git_q commit -m sub2
+mkdir "$SANDBOX/out"; echo outside > "$SANDBOX/out/null"; ln -s "$SANDBOX/out" dirlink
+run changes
+expect_contains "not_shown=dirlink"
+expect_not_contains outside
+rm dirlink
+echo one > c.txt; git_q add c.txt; git_q commit -m c; git_q checkout -b side; echo two > c.txt; git_q commit -am s; git_q checkout main; echo three > c.txt; git_q commit -am m
+git merge side >/dev/null 2>&1
+run changes
+[ "$(printf '%s\n' "$OUT" | grep -c '<<<<<<<')" = 1 ] && ok || fail "a conflict was not shown once: $OUT"
+fi
+
+if t changes_before_the_first_commit; then CURRENT=changes_before_the_first_commit
+SANDBOX="$(mktemp -d)"; cd "$SANDBOX"; git init -q .; echo hello > a.txt; echo bye > b.txt; git add a.txt
+run changes
+expect_status 0 "$ST"
+expect_contains "+hello"
+expect_contains "+bye"
+fi
+
 if t wt_setup_absent_line_runs_nothing; then setup_repo
 add_wt wt1
 cd "$WT"
@@ -2692,6 +2889,7 @@ expect_status 0 "$ST"
 expect_contains "repo=stub-owner/stub-repo"
 expect_contains "merge_policy=squash-only"
 expect_contains "ruleset=created"
+expect_contains "admin_bypass=yes"
 expect_gh_called "--squash-merge-commit-message pr-title-description" "squash message not set to pr-title-description"
 expect_gh_not_called "--squash-merge-commit-title" "uses a flag gh does not have"
 OUT="$(cat "$SANDBOX/api.json")"
@@ -2704,6 +2902,7 @@ export GH_STUB_RULESETS='gnadd-main'
 run init
 expect_status 0 "$ST"
 expect_contains "ruleset=exists"
+expect_contains "bypass"
 expect_gh_not_called "POST" "created a second ruleset"
 fi
 
@@ -3765,6 +3964,9 @@ done
 for p in $(grep -oE '\.\./gnadd/[a-z/-]+\.md' "$ROOT/skills/yolo-gnadd/SKILL.md" | sort -u); do
   [ -f "$ROOT/skills/yolo-gnadd/$p" ] && ok || fail "yolo-gnadd loads $p, which does not exist"
 done
+# The guide ships with the skill, and no step fetches it.
+cmp -s "$ROOT/GNADD.md" "$ROOT/skills/gnadd/GNADD.md" && ok || fail "skills/gnadd/GNADD.md drifted from GNADD.md, run scripts/build.sh"
+grep -rq "raw.githubusercontent" "$ROOT"/skills/*/SKILL.md "$ROOT/skills/gnadd/steps" && fail "a step fetches from the web" || ok
 # Every halt the script can print is explained somewhere in the skill.
 for st in $(grep -oE "die_state [A-Z_]+" "$ROOT/bin/gnadd" | cut -d' ' -f2 | sort -u); do
   grep -rqF "$st" "$ROOT/skills/gnadd/SKILL.md" "$ROOT/skills/gnadd/steps" && ok || fail "state=$st is not explained in any step file"
