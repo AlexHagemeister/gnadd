@@ -3622,6 +3622,29 @@ expect_contains "state=PANEL_SETTINGS_UNREADABLE"
 }
 fi
 
+if t panel_survives_a_killed_edit; then setup_repo; no_jq || {
+panel_home; gnadd_block
+mkdir "$SETTINGS.gnadd-lock"; echo x > "$SETTINGS.gnadd-lock/was"; touch -t 202601010000 "$SETTINGS.gnadd-lock"
+inst state
+expect_contains "panel=turned_on"
+[ -e "$SETTINGS.gnadd-lock" ] && fail "the old lock is still there" || ok
+}
+fi
+
+if t panel_off_works_when_settings_cannot_change; then setup_repo; no_jq || {
+panel_home; gnadd_block; inst state; chmod 400 "$SETTINGS"
+inst panel off --everywhere
+expect_status 0 "$ST"
+expect_contains "panel=off"
+expect_contains "its entry is still in"
+opened; [ -z "$OUT" ] && ok || fail "still on: $OUT"
+chmod 600 "$SETTINGS"
+# Said once, not twice.
+inst panel on --everywhere; echo '{ //' > "$SETTINGS"; inst conventions
+[ "$(printf '%s\n' "$OUT" | grep -c not_turned_on)" = 1 ] && ok || fail "not said once: $OUT"
+}
+fi
+
 if t panel_on_says_when_it_cannot_show; then setup_repo; no_jq || {
 panel_home; gnadd_block; rm "$INSTALLED"
 run panel on

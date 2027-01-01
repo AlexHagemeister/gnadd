@@ -2769,7 +2769,7 @@ panel_ensure() { # panel_ensure <command>: turn the panel on for this machine, t
   ! panel_off_here || return 0
   f="$(panel_settings)"
   ! panel_in "$f" || return 0
-  if out="$(panel_edit "$f" on 2>&1)"; then
+  if out="$(panel_edit "$f" on 5 2>&1)"; then
     say "panel=turned_on"
     note "sessions in GNADD projects now open with a panel showing where things stand. Tell the user in one line, and that 'turn off the panel' undoes it ($f)"
   else
@@ -2788,7 +2788,7 @@ PANEL_STRIP='def ours: (.command? // "" | (contains("gnadd.sh") and contains("pa
    else . end)
   | (if .hooks.SessionStart == [] then del(.hooks.SessionStart) else . end) | (if .hooks == {} then del(.hooks) else . end)'
 
-panel_edit() { # panel_edit <file> <on|off>: change only the panel's own entry, or halt with the file as it was
+panel_edit() { # panel_edit <file> <on|off> [tenths of a second to wait for another edit]: change only the panel's own entry, or halt with the file as it was
   # This is the user's own settings file, and other sessions may be writing it.
   # The new text is built beside it and moved into place whole, one edit at a
   # time, and only if nothing else changed the file meanwhile.
@@ -2801,10 +2801,12 @@ panel_edit() { # panel_edit <file> <on|off>: change only the panel's own entry, 
   done
   dir="$(dirname "$f")"; lock="$f.gnadd-lock"; tries=0
   mkdir -p "$dir" 2>/dev/null || true
-  [ -z "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null || true # left by a killed run
+  if [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then # left by a killed run
+    rm -f "$lock/was" "$lock/new"; rmdir "$lock" 2>/dev/null || true
+  fi
   until mkdir "$lock" 2>/dev/null; do
     tries=$((tries + 1))
-    [ "$tries" -lt 20 ] && [ -d "$lock" ] || die_state PANEL_SETTINGS_UNREADABLE "could not write in $dir, or another session is changing $f; nothing was changed"
+    [ "$tries" -lt "${3:-20}" ] && [ -d "$lock" ] || die_state PANEL_SETTINGS_UNREADABLE "could not write in $dir, or another session is changing $f; nothing was changed"
     sleep 0.1
   done
   was="$lock/was"; new="$lock/new"
@@ -2858,9 +2860,15 @@ cmd_panel() {
       panel_status "$f" "$top" ;;
     "off ") git config --local gnadd.panel off; panel_status "$f" "$top" ;;
     "off --everywhere")
-      ! panel_in "$f" || { panel_edit "$f" off; say "removed_from=$f"; }
-      git config --global gnadd.panel off 2>/dev/null \
-        || die_state PANEL_GITCONFIG_FAILED "the panel's entry is out of $f, but your global git config could not be written, so the next GNADD step would add it again"
+      # The git setting alone silences it, so a settings file that cannot be
+      # edited does not keep the panel on.
+      local kept=1 out=""
+      git config --global gnadd.panel off 2>/dev/null || kept=0
+      if panel_in "$f"; then
+        if out="$(panel_edit "$f" off 2>&1)"; then say "removed_from=$f"
+        else note "its entry is still in $f, where it now does nothing: $(printf '%s\n' "$out" | sed -n 's/^error: //p')"; fi
+      fi
+      [ "$kept" = 1 ] || die_state PANEL_GITCONFIG_FAILED "your global git config could not be written, so the off was not recorded, and the next GNADD step can turn the panel on again"
       panel_status "$f" "$top" ;;
     *) usage_die "$usage" ;;
   esac
@@ -2913,7 +2921,7 @@ main() {
   case "$cmd" in
     trace|panel|version|--version|"") ;;  # meta commands leave no trace lines
     *) TRACE_CMD="$cmd${*:+ $*}"; trap trace_on_exit EXIT
-       panel_ensure "$cmd" ;;
+       [ "$cmd" = conventions ] || panel_ensure "$cmd" ;; # conventions may be about to write the block
   esac
   case "$cmd" in
     state)        cmd_state "$@" ;;
