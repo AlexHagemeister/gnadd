@@ -1190,7 +1190,7 @@ one machine only.
 the agent and the user had the same picture.
 **It states facts and suggests nothing.** The next step is the user's to name.
 `/gnadd prime` stays as the full report.
-**It never holds up or breaks a session.** GitHub gets one query and four
+**It never holds up or breaks a session.** GitHub gets two queries and four
 seconds, and what is missing is said. The setting looks for the installed skill
 each time, so it survives updates and does nothing for someone without GNADD.
 **A reopened conversation gets less:** branch, uncommitted files, and problems,

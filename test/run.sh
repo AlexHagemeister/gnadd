@@ -3345,7 +3345,7 @@ if t panel_says_when_the_branch_names_no_issue; then setup_repo; no_jq || {
 git_q checkout -b issue-14/export
 panel_fixture; export GH_STUB_PANEL_NO_ISSUE=1
 run panel
-expect_contains "Working on   #14, which isn't on GitHub"
+expect_contains "Working on   #14, which isn't an issue on GitHub"
 expect_contains "Waiting      PR #20"
 expect_not_contains "no answer"
 }
@@ -3355,7 +3355,7 @@ if t panel_says_when_only_the_prs_are_late; then setup_repo; no_jq || {
 panel_fixture "$no_issue"; export GH_STUB_PANEL_PRS_SLEEP=30
 OUT="$(GNADD_PANEL_WAIT=2 "$GNADD" panel 2>&1)"
 expect_contains "Open         3 issues"
-expect_contains "GitHub       took too long to list PRs"
+expect_contains "GitHub       did not list PRs in time"
 expect_not_contains "PR #20"
 }
 fi
@@ -3469,11 +3469,12 @@ expect_not_contains "Laps are"
 fi
 
 if t panel_drops_characters_that_hide_or_break; then setup_repo; no_jq || {
-printf '## Core\n\nbad \377 byte, good caf\303\251\n' > VISION.md
-panel_fixture "$no_issue | .data.repository.issues.nodes[1].title = \"ab\u202ecd\u200bef\u2028gh\""
+printf '## Core\n\nbad \377 byte, good caf\303\251\nnext line\n' > VISION.md
+panel_fixture "$no_issue | .data.repository.issues.nodes[1].title = \"ab\u202ecd\u200b\udb40\udc41\u00adef\u2028gh\""
 OUT="$(printf '{}' | "$GNADD" panel hook | jq -r .hookSpecificOutput.additionalContext)"
 expect_contains "#15 abcdefgh"
 expect_contains "byte, good caf"
+expect_contains "next line"
 }
 fi
 
@@ -3565,7 +3566,8 @@ for start in tracked untracked; do
   mkdir sub; cd sub; run panel on --shared; cd ..
   expect_contains "also holds other uncommitted changes"
   run init land
-  expect_not_contains "pr_number"
+  expect_status 2 "$ST"
+  expect_contains "state=INIT_LAND_FOREIGN_FILES"
   [ -z "$(git branch --list 'quickfix/*')" ] && ok || fail "$start: a branch was made"
 done
 }

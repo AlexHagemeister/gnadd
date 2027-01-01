@@ -1359,10 +1359,14 @@ panel_uncommitted() { # the shared settings file, only when the panel's own entr
   printf '%s\n' "$p"
 }
 
+panel_mixed() { # true when the shared panel waits to land in a file that also holds the user's own edits
+  panel_in .claude/settings.json && [ -n "$(git status --porcelain -- .claude/settings.json)" ] && [ -z "$(panel_uncommitted)" ]
+}
+
 init_report_uncommitted() {
   local u; u="$(init_uncommitted | paste -sd, -)"
   say "uncommitted=${u:-none}"
-  if panel_in .claude/settings.json && [ -n "$(git status --porcelain -- .claude/settings.json)" ] && [ -z "$(panel_uncommitted)" ]; then
+  if panel_mixed; then
     note ".claude/settings.json also holds other uncommitted changes, so init land will stop on it; commit or undo those first"
   fi
   [ -n "$u" ] && note "land these on $MAIN with 'gnadd init land' (no issue needed; the PR is the record)"
@@ -1379,6 +1383,9 @@ cmd_init_land() {
   [ "$br" = "$MAIN" ] || die_state NOT_ON_MAIN "init land starts from $MAIN (currently on '$br'); its files were written there"
 
   local files; files="$(init_uncommitted)"
+  if [ -z "$files" ] && panel_mixed; then
+    die_state INIT_LAND_FOREIGN_FILES ".claude/settings.json holds other uncommitted changes besides the session panel; commit or undo those first, then re-run"
+  fi
   if [ -z "$files" ]; then
     say "landed=none"
     note "no init files are uncommitted; nothing to land"
@@ -2360,8 +2367,8 @@ $msgs"
 # stands, and the same facts, with more detail, for the agent. Claude Code
 # runs `gnadd panel hook` when a session opens. Nothing here changes a file.
 #
-# It must never hold up or break a session. GitHub gets one query, which runs
-# next to the fetch, and both are dropped at PANEL_WAIT seconds. What is
+# It must never hold up or break a session. GitHub gets two queries, which run
+# next to the fetch, and all are dropped at PANEL_WAIT seconds. What is
 # missing is then said. The hook always exits 0 and prints nothing when it
 # has nothing to show. Text from GitHub was written by people, and some of
 # them are strangers, so it is cut short, stripped of control characters, and
@@ -2406,7 +2413,7 @@ PANEL_QUERY_PRS='query($owner:String!,$name:String!){
 # PR from a fork gets its branch as "login:branch", which no local branch can
 # match. Invisible and direction-changing characters are dropped.
 PANEL_JQ="$ROUND_JQ_DEF $QUESTION_JQ_DEF"'
-  def flat($n): (. // "") | gsub("[\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]"; "") | gsub("[\\x00-\\x20\\x7f-\\x9f]+"; " ") | gsub("^ +| +$"; "")
+  def flat($n): (. // "") | gsub("[\u00ad\u061c\\x{E0000}-\\x{E007F}\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]"; "") | gsub("[\\x00-\\x20\\x7f-\\x9f]+"; " ") | gsub("^ +| +$"; "")
     | (if length > $n then .[0:$n - 3] + "..." else . end) | if . == "" then "-" else . end;
   def rest: {body, author_association: .authorAssociation,
     user: {login: (.author.login // ""), type: (.author.__typename // "User")}};
@@ -2481,7 +2488,7 @@ panel_remote() { # panel_remote <dir>: fetch and query GitHub side by side, with
   local dir="$1" a b c left=$((PANEL_WAIT * 10))
   (
     # Never stop to ask for a passphrase, but leave a user's own ssh command alone.
-    [ -n "${GIT_SSH_COMMAND:-}" ] || git config core.sshCommand >/dev/null || export GIT_SSH_COMMAND="ssh -oBatchMode=yes"
+    [ -n "${GIT_SSH_COMMAND:-}${GIT_SSH:-}" ] || git config core.sshCommand >/dev/null || export GIT_SSH_COMMAND="ssh -oBatchMode=yes"
     GIT_TERMINAL_PROMPT=0 git fetch --quiet --prune origin && : > "$dir/fetched"
   ) </dev/null >/dev/null 2>&1 & a=$!
   panel_query_issues "$dir" </dev/null >/dev/null 2>&1 & b=$!
@@ -2626,7 +2633,7 @@ EOF
         elif [ "$who" = "$PME" ]; then panel_line "You said" "$x"
         else panel_line "@$who said" "$x"; fi
       fi
-    elif [ -f "$PDIR/rows" ]; then panel_line "Working on" "#$ISSUE_NUM, which isn't on GitHub"
+    elif [ -f "$PDIR/rows" ]; then panel_line "Working on" "#$ISSUE_NUM, which isn't an issue on GitHub"
     fi
     line="$(panel_rows pr | awk -F'\t' -v b="$PBR" '$5 == b {print "PR #" $1 " " $4; exit}')"
     [ -z "$line" ] || panel_line "This branch" "$line"
@@ -2652,7 +2659,7 @@ EOF
   if [ ! -f "$PDIR/rows" ] && has_remote; then
     panel_line "GitHub" "no answer (offline, slow, or not logged in), so issues, PRs, and unfinished branches are missing"
   elif [ ! -f "$PDIR/prs" ] && has_remote; then
-    panel_line "GitHub" "took too long to list PRs, so they are missing"
+    panel_line "GitHub" "did not list PRs in time, or refused, so they are missing"
   elif [ ! -f "$PDIR/fetched" ] && has_remote; then
     panel_line "GitHub" "the fetch did not finish, so branch comparisons may be old"
   fi
@@ -2672,7 +2679,7 @@ panel_context() { # what the agent gets: the panel, then the detail behind it
   if [ -f "$PTOP/VISION.md" ]; then
     say ""
     say "From VISION.md, the core of what this project is. Read its other sections (Possibility space, Open tensions) when the user brainstorms or plans:"
-    sed -n '/^## Core/,/^## /{/^## Core/d;/^## /!p;}' "$PTOP/VISION.md" | head -n 60
+    LC_ALL=C sed -n '/^## Core/,/^## /{/^## Core/d;/^## /!p;}' "$PTOP/VISION.md" | head -n 60
   fi
   # The lists go last, so a cut loses the least useful end.
   if [ ! -f "$PDIR/rows" ]; then say "GitHub did not answer. Issues, PRs, and questions are unknown, not absent."
@@ -2687,7 +2694,7 @@ panel_context() { # what the agent gets: the panel, then the detail behind it
     fi
     panel_rows phase | while IFS="$(printf '\t')" read -r title st n x; do say "Open phase: $title ($st of $n done). $x"; done
     panel_questions | while IFS="$(printf '\t')" read -r st item to tx; do say "Question on #$item for @$to ($st): $tx"; done
-    if [ ! -f "$PDIR/prs" ]; then say "GitHub took too long to list PRs. They are unknown, not absent."; fi
+    if [ ! -f "$PDIR/prs" ]; then say "GitHub did not list PRs. They are unknown, not absent."; fi
     x="$(panel_rows prs)"; [ "${x:-0}" -le 15 ] || say "Open PRs ($x, the 15 most recently updated here):"
     panel_rows pr | head -n 15 | while IFS="$(printf '\t')" read -r n title who st head; do say "PR #$n by @$who ($st, branch $head): $title"; done
     x="$(panel_rows counts | cut -f1)"
@@ -2831,7 +2838,7 @@ panel_ignore_own() { # keep this machine's settings out of git: Claude Code does
     ex="$(git rev-parse --git-common-dir)/info/exclude"
     mkdir -p "$(dirname "$ex")"
     if [ -s "$ex" ] && [ -n "$(tail -c 1 "$ex")" ]; then echo >> "$ex"; fi
-    printf '%s\n' "$line" >> "$ex"
+    grep -qxF "$line" "$ex" 2>/dev/null || printf '%s\n' "$line" >> "$ex"
   fi
 }
 
